@@ -42,6 +42,8 @@ Nebenwirkung: Jedes korrigierte RAW-Bild bekommt eine XMP-Begleitdatei. Vor dem 
 
 Voraussetzung: Lightroom Classic (SDK 6 oder neuer).
 
+**Updates:** Im Zusatzmodul-Manager zeigt der Bereich *Capture Time Sync* an, ob es eine neue Version gibt. Unter macOS installiert **Update installieren** sie mit einem Klick, danach Lightroom neu starten.
+
 ## Benutzung
 
 1. **Bibliothek > Zusatzmoduloptionen > Kamerazeiten abgleichen …** – mit oder ohne Auswahl.

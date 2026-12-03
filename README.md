@@ -42,6 +42,8 @@ Side effect: every corrected raw photo gets an XMP sidecar file. Back up the cat
 
 Requires Lightroom Classic (SDK 6 or later).
 
+**Updates:** in the Plug-in Manager, the *Capture Time Sync* section shows whether a new version is out. On macOS, **Install Update** installs it with one click; restart Lightroom afterwards.
+
 ## Usage
 
 1. **Library > Plug-in Extras > Sync Camera Clocks...** - with or without a selection.
@@ -66,7 +68,8 @@ To add a language, copy `TranslatedStrings_de.txt` to `TranslatedStrings_<code>.
 ```
 CaptureTimeSync.lrplugin/
   Info.lua                  plug-in manifest
-  PluginInfo.lua            section in the Plug-in Manager
+  PluginInfo.lua            section in the Plug-in Manager, update check
+  UpdateCheck.lua           version numbers, GitHub release answer (pure Lua)
   SyncDialog.lua            the window
   AutoApply.lua             automatic mode: save, shift, read back
   ExifArgs.lua              ExifTool arguments (pure Lua)
@@ -76,13 +79,17 @@ CaptureTimeSync.lrplugin/
   TranslatedStrings_de.txt  German UI strings
 test/
   offset_test.lua           tests with synthetic data
+  update_test.lua           update check
+  strings_test.lua          code and translations fit together
 ```
 
 Run the tests with any Lua 5.1-5.4 interpreter from the repository root:
 
 ```
-lua test/offset_test.lua
+for t in test/*_test.lua; do lua "$t"; done
 ```
+
+Releases: see [AGENTS.md](AGENTS.md#release) and [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 

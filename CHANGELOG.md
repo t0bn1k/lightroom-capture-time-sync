@@ -1,0 +1,55 @@
+# Changelog
+
+All notable changes. Versions follow [semantic versioning](https://semver.org).
+
+## [Unreleased]
+
+### Changed
+- Clearer window: the verdict in large type at the top, step headings, the
+  finding with a coloured status icon, camera/serial number and photos/confidence
+  as icon chips. The confidence is explained on hover and via an ⓘ button.
+- New check: a photo of the corrected camera between the two photos of the
+  reference camera it lands between, with its old and new time.
+- "Correct" shows the first and last photo before → after and what happens to
+  the files. Correcting is the window's main button; Close is always there.
+- Missing original files (smart previews only) are shown prominently.
+- Offsets read "1 min 15 s" instead of "+75 s (+0:01:15)".
+- Cameras that share a file name prefix (e.g. two bodies writing `DSC_`) are
+  named by model and serial number.
+
+### Added
+- "Include subfolders" checkbox (remembered).
+- Own section in the Plug-in Manager with an update check and, on macOS,
+  installing the update with one click.
+- Release workflow: a tag `vX.Y.Z` builds the zip and publishes the release.
+- Tests for the update check and for code and translations fitting together.
+
+### Removed
+- Manual mode. The plug-in corrects the capture time itself.
+
+## [0.4.0] - 2026-12-03
+
+### Added
+- Automatic mode: the bundled ExifTool shifts the capture time in the files,
+  Lightroom reads it back; every phase is checked. Undo of the last correction.
+
+## [0.3.1] - 2026-12-03
+
+### Fixed
+- The progress window closes before the result appears.
+
+## [0.3.0] - 2026-12-03
+
+### Added
+- Window in three steps (photos, result, correct), current folder preselected,
+  confidence in words, target time ready to copy.
+
+## [0.2.0]
+
+### Added
+- Own window: choose the source, recalculate without restarting.
+
+## [0.1.0]
+
+### Added
+- First version: offset per camera, check pairs, English and German.

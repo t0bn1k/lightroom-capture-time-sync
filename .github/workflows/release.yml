@@ -1,0 +1,46 @@
+name: Release
+
+# Push a tag vX.Y.Z on main: tests run, the version in Info.lua must match
+# the tag, then the plug-in folder is zipped and published as a GitHub
+# release with the notes of that version from CHANGELOG.md.
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Lua 5.1
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq lua5.1
+      - name: Tests
+        run: |
+          for f in CaptureTimeSync.lrplugin/*.lua; do luac5.1 -p "$f" || exit 1; done
+          for t in test/*_test.lua; do lua5.1 "$t" || exit 1; done
+      - name: Version in Info.lua matches the tag
+        run: |
+          TAG="${GITHUB_REF_NAME#v}"
+          INFO=$(sed -nE 's/.*major = ([0-9]+), minor = ([0-9]+), revision = ([0-9]+).*/\1.\2.\3/p' CaptureTimeSync.lrplugin/Info.lua)
+          echo "tag $TAG, Info.lua $INFO"
+          test "$TAG" = "$INFO"
+          echo "VERSION=$TAG" >> "$GITHUB_ENV"
+      - name: Release notes from CHANGELOG.md
+        run: |
+          awk -v v="$VERSION" '
+            $0 ~ "^## \\[" v "\\]" { found = 1; next }
+            found && /^## \[/ { exit }
+            found { print }
+          ' CHANGELOG.md > notes.md
+          test -s notes.md || { echo "No section for $VERSION in CHANGELOG.md"; exit 1; }
+          cat notes.md
+      - name: Build zip
+        run: zip -qr "CaptureTimeSync-$VERSION.zip" CaptureTimeSync.lrplugin -x '*.DS_Store'
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" "CaptureTimeSync-$VERSION.zip" --title "Capture Time Sync $VERSION" --notes-file notes.md

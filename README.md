@@ -1,99 +1,75 @@
 # Capture Time Sync
 
-*[Deutsche Version](README.de.md)*
+*[English version](README.en.md)*
 
-A Lightroom Classic plug-in for shoots with two or more camera bodies: it finds out how far the camera clocks are apart and corrects the capture times, so the photos of all cameras sort correctly.
+Ein Zusatzmodul für Lightroom Classic für Shootings mit zwei oder mehr Kameras: Es findet heraus, wie weit die Kamerauhren auseinanderliegen, und korrigiert die Aufnahmezeiten, damit die Bilder aller Kameras richtig sortiert sind.
 
-Typical case: you shoot a wedding with two bodies, one camera's clock is a minute off, and after import the photos of both cameras are in the wrong order.
+Typischer Fall: Du fotografierst eine Hochzeit mit zwei Bodys, die Uhr einer Kamera geht eine Minute falsch, und nach dem Import liegen die Bilder beider Kameras durcheinander.
 
-![The plug-in window: CAM1 is the reference, CAM2 is 1 min behind; check photos; what the correction will do](docs/images/window.png)
+![Das Fenster des Zusatzmoduls: CAM1 ist der Bezug, CAM2 geht 1 min nach; Kontrollbilder; was die Korrektur bewirkt](docs/images/window.png)
 
-*The window with the generated demo shoot (German user interface).*
+*Das Fenster mit dem erzeugten Demo-Shooting.*
 
 ## Installation
 
-1. Download `CaptureTimeSync-x.y.z.zip` from the [latest release](https://github.com/t0bn1k/lightroom-capture-time-sync/releases/latest) and unzip it.
-2. In Lightroom Classic: **File > Plug-in Manager > Add**, choose the folder `CaptureTimeSync.lrplugin`.
+1. `CaptureTimeSync-x.y.z.zip` aus der [neuesten Version](https://github.com/t0bn1k/lightroom-capture-time-sync/releases/latest) herunterladen und entpacken.
+2. In Lightroom Classic: **Datei > Zusatzmodul-Manager > Hinzufügen**, den Ordner `CaptureTimeSync.lrplugin` wählen.
 
-Finding the offset works with any Lightroom Classic. **Correcting needs macOS** (it uses the system's Perl for the bundled ExifTool).
+Den Versatz finden geht mit jedem Lightroom Classic. **Zum Korrigieren braucht es macOS** (das mitgelieferte ExifTool läuft mit dem Perl des Systems).
 
-**Updates:** the plug-in's section in the Plug-in Manager shows whether a new version is out. On macOS, **Install Update** installs it with one click; restart Lightroom afterwards.
+**Updates:** Der Bereich des Zusatzmoduls im Zusatzmodul-Manager zeigt an, ob es eine neue Version gibt. Unter macOS installiert **Update installieren** sie mit einem Klick, danach Lightroom neu starten.
 
-![The plug-in's section in the Plug-in Manager: up to date, buttons Check Again, What's New, Install Update](docs/images/plugin-manager.png)
+![Der Bereich des Zusatzmoduls im Zusatzmodul-Manager: aktuell, Buttons Erneut prüfen, Was ist neu, Update installieren](docs/images/plugin-manager.png)
 
-## Usage
+## Benutzung
 
-1. **Library > Plug-in Extras > Sync Camera Clocks...**
-   The current folder is preselected; you can also use the selected photos or choose a folder.
-2. Read the result: which camera is the reference, which one is off and by how much, and how certain that is.
-3. Look at the **check photos**: a photo of the camera to correct between the two photos of the reference camera it lands between. If it shows a moment in between, the offset is right.
-4. Click **Correct … Now**. The window then shows the camera in sync. **Undo …** shifts the last correction back.
+1. **Bibliothek > Zusatzmoduloptionen > Kamerazeiten abgleichen …**
+   Vorausgewählt ist der aktuelle Ordner; alternativ die markierten Bilder oder ein anderer Ordner.
+2. Ergebnis lesen: welche Kamera der Bezug ist, welche falsch geht, um wie viel, und wie sicher das ist.
+3. **Kontrollbilder** ansehen: ein Bild der zu korrigierenden Kamera zwischen den beiden Bildern der Bezugskamera, zwischen die es fällt. Zeigt es einen Moment dazwischen, stimmt der Versatz.
+4. Auf **… jetzt korrigieren** klicken. Danach zeigt das Fenster die Kamera als synchron. **… rückgängig machen** schiebt die letzte Korrektur zurück.
 
-Before the first correction:
-- Back up the catalog.
-- Lightroom asks *Read metadata from selected file?* for every photo - tick *Don't show again* once.
-- If you already changed capture times by hand, use **Metadata > Revert Capture Time to Original** first.
+Vor der ersten Korrektur:
+- Den Katalog sichern.
+- Lightroom fragt bei jedem Bild *Metadaten aus ausgewählter Datei lesen?* – einmal *Nicht erneut anzeigen* ankreuzen.
+- Wer schon von Hand an den Aufnahmezeiten geändert hat: zuerst **Metadaten > Aufnahmezeit auf Original zurücksetzen**.
 
-## How it works
+## So funktioniert es
 
-When **one photographer alternates between camera bodies**, the cameras never fire at the same instant. Capture Time Sync tries every offset within ±15 minutes and picks the one where
+Wenn **eine Person abwechselnd mit mehreren Kameras** fotografiert, lösen die Kameras nie im selben Augenblick aus. Capture Time Sync probiert jeden Versatz innerhalb von ±15 Minuten aus und wählt den, bei dem
 
-1. no photo of one camera lands within a few seconds of a photo of the other camera, and
-2. the photos of both cameras still interleave closely.
+1. kein Bild der einen Kamera innerhalb weniger Sekunden neben einem Bild der anderen liegt und
+2. sich die Bilder beider Kameras trotzdem eng verzahnen.
 
-The result is usually accurate to about a second.
+Das Ergebnis stimmt meist auf etwa eine Sekunde genau.
 
-> **Limitation:** if two photographers shoot the same moments at the same time, there is no conflict-free offset. The plug-in detects this and says so instead of guessing.
+> **Grenze:** Fotografieren zwei Personen dieselben Momente gleichzeitig, gibt es keinen konfliktfreien Versatz. Das Zusatzmodul erkennt das und sagt es, statt zu raten.
 
-Cameras are told apart by serial number, then by model, then by file name prefix (e.g. `TN4_`, `TN5_`). The camera with the most photos is the reference.
+Die Kameras werden nach Seriennummer unterschieden, dann nach Modell, dann nach Dateinamen-Präfix (z. B. `TN4_`, `TN5_`). Die Kamera mit den meisten Bildern ist der Bezug.
 
-## What happens to your files
+## Was mit deinen Dateien passiert
 
-The Lightroom SDK cannot write capture times, so the correction goes through the files:
+Die Lightroom-SDK kann keine Aufnahmezeiten schreiben, deshalb geht die Korrektur über die Dateien:
 
-1. Lightroom saves the metadata of the photos to the files (*Save Metadata to File*): for raw photos the XMP sidecar file, for JPEG, DNG, HEIC and TIFF the file itself.
-2. The bundled [ExifTool](https://exiftool.org) shifts the date tags there (`DateTimeOriginal`, `DateCreated`, `CreateDate`). Time zone and sub-seconds are kept. **Raw files themselves are never changed.**
-3. Lightroom reads the metadata back (*Read Metadata from File*).
+1. Lightroom speichert die Metadaten der Bilder in die Dateien (*Metadaten in Datei speichern*): bei RAW-Bildern in die XMP-Begleitdatei, bei JPEG, DNG, HEIC und TIFF in die Datei selbst.
+2. Das mitgelieferte [ExifTool](https://exiftool.org) verschiebt dort die Datumsfelder (`DateTimeOriginal`, `DateCreated`, `CreateDate`). Zeitzone und Sekundenbruchteile bleiben erhalten. **Die RAW-Dateien selbst werden nie verändert.**
+3. Lightroom liest die Metadaten wieder ein (*Metadaten aus Datei lesen*).
 
-Every step is checked: a photo only counts as corrected when the catalog shows the new time. Photos that fail are listed by name. The original files must be reachable - smart previews are not enough.
+Jeder Schritt wird geprüft: Ein Bild gilt erst als korrigiert, wenn der Katalog die neue Zeit zeigt. Bilder, bei denen etwas schiefgeht, werden mit Namen aufgelistet. Die Originaldateien müssen erreichbar sein – Smart-Vorschauen reichen nicht.
 
-Side effect: every corrected raw photo gets an XMP sidecar file.
+Nebenwirkung: Jedes korrigierte RAW-Bild bekommt eine XMP-Begleitdatei.
 
-## Languages
+## Sprachen
 
-The user interface follows Lightroom's language. Included: English, German.
-To add a language, copy `TranslatedStrings_de.txt` to `TranslatedStrings_<code>.txt` (e.g. `fr`, `es`, `nl`) and translate the text after `=`. Keep the `^1`, `^2`, … placeholders. Pull requests are welcome.
+Die Oberfläche folgt der Sprache von Lightroom. Enthalten: Englisch, Deutsch.
+Für eine weitere Sprache `TranslatedStrings_de.txt` nach `TranslatedStrings_<Kürzel>.txt` kopieren (z. B. `fr`, `es`, `nl`) und den Text nach `=` übersetzen. Die Platzhalter `^1`, `^2`, … bleiben stehen. Pull Requests sind willkommen.
 
-## Development
+## Entwicklung
 
-```
-CaptureTimeSync.lrplugin/
-  Info.lua                  plug-in manifest
-  SyncDialog.lua            the window
-  Analysis.lua              reads capture times, groups photos by camera
-  OffsetCalc.lua            the algorithm (pure Lua)
-  AutoApply.lua             correction: save, shift, read back
-  ExifArgs.lua              ExifTool arguments (pure Lua)
-  PluginInfo.lua            section in the Plug-in Manager, updates
-  UpdateCheck.lua           version numbers, GitHub release answer (pure Lua)
-  TranslatedStrings_de.txt  German texts
-  exiftool/                 bundled ExifTool (Phil Harvey, Perl)
-test/                       tests (algorithm, update check, translations)
-tools/demo_shoot.py         generated demo shoot: two made-up cameras, one 1 min behind
-```
+Ausprobieren ohne eigene Bilder: `python3 tools/demo_shoot.py <Ordner>` erzeugt ein Demo-Shooting mit zwei erfundenen Kameras (braucht Pillow). Aufbau, Tests und Releases: siehe [englische Fassung](README.en.md#development). Sicherheitslücken bitte vertraulich melden: [SECURITY.md](SECURITY.md).
 
-Tests run with any Lua 5.1-5.4 from the repository root, and on every push:
-
-```
-for t in test/*_test.lua; do lua "$t"; done
-```
-
-To try the plug-in without your own photos: `python3 tools/demo_shoot.py <folder>` (needs Pillow), add the folder to a catalog and run the plug-in.
-
-Changes: [CHANGELOG.md](CHANGELOG.md). Releasing: [AGENTS.md](AGENTS.md#release). Security issues: [SECURITY.md](SECURITY.md).
-
-## License
+## Lizenz
 
 [MIT](LICENSE)
 
-Bundled: [ExifTool](https://exiftool.org) by Phil Harvey, free software under the same terms as Perl itself (Perl Artistic License or GPL), see `CaptureTimeSync.lrplugin/exiftool/README`.
+Mitgeliefert: [ExifTool](https://exiftool.org) von Phil Harvey, freie Software unter denselben Bedingungen wie Perl (Perl Artistic License oder GPL), siehe `CaptureTimeSync.lrplugin/exiftool/README`.

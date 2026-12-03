@@ -4,6 +4,9 @@ All notable changes. Versions follow [semantic versioning](https://semver.org).
 
 ## [Unreleased]
 
+### Changed
+- The German README is now the main page (`README.md`), the English one is `README.en.md`.
+
 ## [0.5.2] - 2026-12-03
 
 ### Fixed

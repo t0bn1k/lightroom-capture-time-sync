@@ -105,17 +105,39 @@ function Analysis.groupItems(items)
 		list[#list + 1] = {
 			label = mostCommon(prefixes),
 			detail = detail,
+			model = first.model,
+			serial = first.serial,
 			items = members,
 			times = times,
 		}
 	end
 	table.sort(list, function(a, b) return #a.items > #b.items end)
+
+	-- the file name prefix names a camera only if no other camera uses it
+	-- (two bodies both writing DSC_... would both be called "DSC")
+	local count = {}
+	for _, g in ipairs(list) do count[g.label] = (count[g.label] or 0) + 1 end
+	for _, g in ipairs(list) do
+		if count[g.label] > 1 then
+			local model = g.model ~= '' and g.model or g.label
+			g.label = g.serial ~= '' and (model .. ' …' .. g.serial:sub(-4)) or model
+		end
+	end
+	local seen = {}
+	for _, g in ipairs(list) do
+		if seen[g.label] then
+			seen[g.label] = seen[g.label] + 1
+			g.label = g.label .. ' (' .. seen[g.label] .. ')'
+		else
+			seen[g.label] = 1
+		end
+	end
 	return list
 end
 
 --- Full analysis of a list of photos.
 --- Returns { photoCount, skipped, groups } - groups[1] is the reference,
---- groups[2..n] carry .result (see OffsetCalc.estimate) and .pairs.
+--- groups[2..n] carry .result (see OffsetCalc.estimate) and .examples.
 function Analysis.run(catalog, photos)
 	local items, skipped = Analysis.collectItems(catalog, photos)
 	local groups = Analysis.groupItems(items)
@@ -127,9 +149,9 @@ function Analysis.run(catalog, photos)
 			yield = LrTasks.yield,
 		})
 		if g.result.found then
-			g.pairs = OffsetCalc.checkPairs(ref.items, g.items, g.result.offset, 3, 300)
+			g.examples = OffsetCalc.examples(ref.items, g.items, g.result.offset, 2, 300)
 		else
-			g.pairs = {}
+			g.examples = {}
 		end
 	end
 	return { photoCount = #photos, skipped = skipped, groups = groups }

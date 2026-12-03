@@ -158,7 +158,7 @@ end
 Check pairs: the camera switches with the smallest gap after correction -
 the quickest places to verify the result visually.
 refItems / otherItems: lists of { time = <seconds>, ... }
-Returns list of { before, after, beforeTime, afterTime, gap }, total switches
+Returns list of { before, after, beforeIsRef, beforeTime, afterTime, gap }, total switches
 ]]
 function OffsetCalc.checkPairs(refItems, otherItems, offset, count, minSpacing)
 	count = count or 3
@@ -174,6 +174,7 @@ function OffsetCalc.checkPairs(refItems, otherItems, offset, count, minSpacing)
 		if a.isRef ~= b.isRef then
 			switches[#switches + 1] = {
 				before = a.item, after = b.item,
+				beforeIsRef = a.isRef,
 				beforeTime = a.time, afterTime = b.time,
 				gap = b.time - a.time,
 			}
@@ -192,6 +193,45 @@ function OffsetCalc.checkPairs(refItems, otherItems, offset, count, minSpacing)
 	end
 	table.sort(picked, function(a, b) return a.beforeTime < b.beforeTime end)
 	return picked, #switches
+end
+
+--[[
+Examples to check a result by eye: photos of the other camera that, shifted
+by `offset`, land between two photos of the reference camera.
+The tightest ones are picked (the reference photos closest together), at
+least `minSpacing` seconds apart, so they come from different parts of the day.
+refItems / otherItems: lists of { time = <seconds>, ... }, sorted by time
+Returns list of { prev, item, next, time } sorted by time; time is the
+shifted time of item.
+]]
+function OffsetCalc.examples(refItems, otherItems, offset, count, minSpacing)
+	count = count or 2
+	minSpacing = minSpacing or 300
+	local refTimes = {}
+	for i, it in ipairs(refItems) do refTimes[i] = it.time end
+
+	local candidates = {}
+	for _, it in ipairs(otherItems) do
+		local t = it.time + offset
+		local i = lowerBound(refTimes, t)
+		local prev, nxt = refItems[i - 1], refItems[i]
+		if prev and nxt and prev.time < t and t < nxt.time then
+			candidates[#candidates + 1] = { prev = prev, item = it, next = nxt, time = t, span = nxt.time - prev.time }
+		end
+	end
+	table.sort(candidates, function(a, b) return a.span < b.span end)
+
+	local picked = {}
+	for _, c in ipairs(candidates) do
+		local tooClose = false
+		for _, p in ipairs(picked) do
+			if math.abs(p.time - c.time) < minSpacing then tooClose = true break end
+		end
+		if not tooClose then picked[#picked + 1] = c end
+		if #picked >= count then break end
+	end
+	table.sort(picked, function(a, b) return a.time < b.time end)
+	return picked
 end
 
 --[[

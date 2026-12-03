@@ -132,5 +132,15 @@ do
 	check('failed files', failed['/x/TN4_9.xmp'] ~= nil)
 end
 
+-- examples: a photo of the other camera between two reference photos
+do
+	local ref = { { time = 0 }, { time = 10 }, { time = 1000 }, { time = 1004 }, { time = 5000 } }
+	local other = { { time = -59 }, { time = 942 }, { time = 4000 } }
+	local ex = OffsetCalc.examples(ref, other, 60, 2, 300)
+	check('examples count', #ex == 2, tostring(#ex))
+	check('examples sorted, tightest picked', ex[1].prev.time == 0 and ex[2].prev.time == 1000 and ex[2].next.time == 1004)
+	check('examples shifted time', ex[2].time == 1002)
+end
+
 print(failures == 0 and '\nAll tests passed.' or ('\n' .. failures .. ' test(s) failed.'))
 os.exit(failures == 0 and 0 or 1)

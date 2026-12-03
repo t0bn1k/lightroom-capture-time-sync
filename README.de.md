@@ -13,18 +13,15 @@ Wenn **eine Person abwechselnd mit mehreren Kameras** fotografiert, lösen die K
 1. kein Bild der einen Kamera innerhalb weniger Sekunden neben einem Bild der anderen liegt und
 2. sich die Bilder beider Kameras trotzdem eng verzahnen.
 
-Das Ergebnis stimmt meist auf etwa eine Sekunde genau. Danach zeigt das Zusatzmodul **Kontrollpaare** als Vorschaubilder: die Stellen, an denen nach der Korrektur die Kamera wechselt. So siehst du auf einen Blick, ob es passt.
+Das Ergebnis stimmt meist auf etwa eine Sekunde genau. Danach zeigt das Zusatzmodul **Kontrollbilder**: ein Bild der korrigierten Kamera zwischen den beiden Bildern der Bezugskamera, zwischen die es fällt. Zeigt es einen Moment dazwischen, stimmt der Versatz.
 
 > **Grenze:** Fotografieren zwei Personen dieselben Momente gleichzeitig, gibt es keinen konfliktfreien Versatz. Das Zusatzmodul erkennt das und sagt es, statt zu raten.
 
-## Modi
+## Korrektur
 
-| Modus | Stand | Was er macht |
-|---|---|---|
-| **Manuell** | verfügbar | Berechnet den Versatz und sagt dir genau, welchen Wert du in Lightroom unter *Aufnahmezeit bearbeiten* einträgst. Kann alle Bilder der zu korrigierenden Kamera auswählen. Ändert selbst nichts. |
-| **Automatisch** | verfügbar (macOS) | Wendet den Versatz selbst an, mit dem mitgelieferten ExifTool (die Lightroom-SDK kann keine Aufnahmezeiten schreiben). Siehe unten. |
+Capture Time Sync korrigiert die Aufnahmezeit selbst: ein Klick auf **… jetzt korrigieren**, eine Rückfrage, fertig. Weil die Lightroom-SDK keine Aufnahmezeiten schreiben kann, geht das über die Dateien mit dem mitgelieferten [ExifTool](https://exiftool.org) – deshalb vorerst nur unter macOS.
 
-### Wie der automatische Modus deine Dateien ändert
+### Was dabei mit deinen Dateien passiert
 
 1. Lightroom speichert die Metadaten der Bilder in die Dateien (*Metadaten in Datei speichern*). Bei RAW-Dateien ist das die XMP-Begleitdatei, bei JPEG, DNG, HEIC und TIFF die Datei selbst.
 2. ExifTool verschiebt dort die Datumsfelder (`DateTimeOriginal`, `DateCreated`, `CreateDate`). Zeitzone und Sekundenbruchteile bleiben erhalten. **Die RAW-Dateien selbst werden nie verändert.**
@@ -32,7 +29,7 @@ Das Ergebnis stimmt meist auf etwa eine Sekunde genau. Danach zeigt das Zusatzmo
 
 Jeder Schritt wird geprüft: Ein Bild wird erst eingelesen, wenn Lightroom seine Datei wirklich geschrieben hat, und es gilt erst als korrigiert, wenn der Katalog die neue Zeit zeigt. Bilder, bei denen etwas schiefgeht, werden mit Namen aufgelistet.
 
-**Rückgängig:** Das Plugin merkt sich die letzte automatische Korrektur. Solange es sie gibt, bietet das Fenster **Letzte Korrektur rückgängig machen** an – dieselben Bilder werden auf demselben Weg zurückverschoben.
+**Rückgängig:** Das Plugin merkt sich die letzte Korrektur. Solange es sie gibt, bietet das Fenster einen Button **… rückgängig machen** an – dieselben Bilder werden auf demselben Weg zurückverschoben.
 
 Lightroom fragt bei jedem Bild *Metadaten aus ausgewählter Datei lesen?* – einmal *Nicht erneut anzeigen* ankreuzen.
 
@@ -48,15 +45,14 @@ Voraussetzung: Lightroom Classic (SDK 6 oder neuer).
 ## Benutzung
 
 1. **Bibliothek > Zusatzmoduloptionen > Kamerazeiten abgleichen …** – mit oder ohne Auswahl.
-2. Das Fenster führt in drei Schritten durch den Abgleich:
-   1. **Bilder des Shootings** – vorausgewählt ist der **aktuelle Ordner** (oder die Sammlung), alternativ **Markierte Bilder** oder **Ordner wählen …**. Nach einem Wechsel oder **Neu berechnen** öffnet sich das Fenster mit dem neuen Ergebnis.
-   2. **Ergebnis** – je Kamera ✓ synchron, ⚠ mit Versatz oder ✗ unklar, dazu Kontrollpaare als Vorschaubilder.
-   3. **Korrigieren** (nur wenn nötig) – nummerierte Schritte mit der Zielzeit zum Kopieren.
-3. Auf **Bilder von … auswählen** klicken. Damit sind alle Bilder der zu korrigierenden Kamera markiert, das Beispielbild ist aktiv.
-4. **Metadaten > Aufnahmezeit bearbeiten > Auf angegebenes Datum und Uhrzeit einstellen**, die angezeigte Zielzeit eintragen, **Alle ändern**.
-5. Plugin erneut öffnen: Die Kamera sollte jetzt als ✓ synchron erscheinen.
+2. Das Fenster zeigt oben groß das Ergebnis und führt in drei Schritten durch den Abgleich:
+   1. **Bilder** – vorausgewählt ist der **aktuelle Ordner** (oder die Sammlung), alternativ **Markierte Bilder** oder **Ordner wählen …**. Nach einem Wechsel oder **Neu berechnen** öffnet sich das Fenster mit dem neuen Ergebnis.
+   2. **Ergebnis** – je Kamera ✓ synchron, ⚠ mit Versatz oder ✗ unklar, dazu Modell, Seriennummer, Anzahl der Bilder und Sicherheit (grün/gelb/rot) sowie Kontrollbilder.
+   3. **Korrigieren** (nur wenn nötig) – was verschoben wird.
+3. Kontrollbilder ansehen und auf **… jetzt korrigieren** klicken (der blaue Button unten rechts).
+4. Danach öffnet sich das Fenster mit dem neuen Ergebnis: Die Kamera sollte jetzt als ✓ synchron erscheinen.
 
-Tipp: Wenn du schon an den Aufnahmezeiten herumprobiert hast, zuerst **Metadaten > Aufnahmezeit auf Original zurücksetzen**. Änderungen der Aufnahmezeit addieren sich.
+Tipp: Wenn du schon von Hand an den Aufnahmezeiten herumprobiert hast, zuerst **Metadaten > Aufnahmezeit auf Original zurücksetzen**.
 
 Die Kameras werden nach Seriennummer gruppiert, ohne Seriennummer nach Kameramodell, danach nach Dateinamen-Präfix (z. B. `TN4_`, `TN5_`). Die Kamera mit den meisten Bildern ist die Referenz.
 

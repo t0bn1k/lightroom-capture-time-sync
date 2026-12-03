@@ -12,6 +12,7 @@ return {
 	LrToolkitIdentifier = 'com.github.t0bn1k.capturetimesync',
 	LrPluginName = LOC "$$$/CaptureTimeSync/PluginName=Capture Time Sync",
 	LrPluginInfoUrl = 'https://github.com/t0bn1k/capture-time-sync',
+	LrPluginInfoProvider = 'PluginInfo.lua',
 
 	-- Library > Plug-in Extras
 	LrLibraryMenuItems = {

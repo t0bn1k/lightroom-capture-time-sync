@@ -1,18 +1,18 @@
 --[[----------------------------------------------------------------------------
 SyncDialog.lua
-The "Sync Camera Clocks..." window (manual mode).
+The "Sync Camera Clocks..." window.
 
 Flow:
   1. Photos  - current folder (default), selected photos or any folder
-  2. Result  - offset per camera, plus check pairs to verify by eye
-  3. Correct - numbered steps; the action button selects the photos to fix
+  2. Result  - offset per camera, plus example photos to verify by eye
+  3. Correct - one button shifts the capture times (see AutoApply.lua)
 
 Lightroom keeps the space of hidden views (visible = false), so the window is
 built for each result. Changing the source or clicking Recalculate closes the
 window and opens a new one with the new result.
 
-The plug-in never changes capture times itself (the Lightroom SDK cannot
-write them) - it only calculates and selects photos.
+The Lightroom SDK cannot write capture times, so the correction goes through
+the files with ExifTool; the last correction can be undone.
 
 Part of Capture Time Sync - https://github.com/t0bn1k/capture-time-sync
 License: MIT
@@ -20,6 +20,7 @@ License: MIT
 
 local LrApplication = import 'LrApplication'
 local LrBinding = import 'LrBinding'
+local LrColor = import 'LrColor'
 local LrDate = import 'LrDate'
 local LrDialogs = import 'LrDialogs'
 local LrFunctionContext = import 'LrFunctionContext'
@@ -33,7 +34,7 @@ local OffsetCalc = require 'OffsetCalc'
 local AutoApply = require 'AutoApply'
 
 local MAX_CAMERAS = 3 -- cameras shown besides the reference
-local THUMB = 140
+local THUMB = 110
 local TEXT_CHARS = 90 -- width of paragraphs
 
 local bind = LrView.bind
@@ -47,20 +48,24 @@ local function num1(x)
 	return (string.format('%.1f', x):gsub('%.', DECIMAL))
 end
 
-local function formatTime(t)
-	return LrDate.timeToUserFormat(t, '%Y-%m-%d %H:%M:%S')
-end
-
 local function formatClock(t)
 	return LrDate.timeToUserFormat(t, '%H:%M:%S')
 end
 
--- "+60 s (+0:01:00)"
+-- "45 s", "1 min", "1 min 15 s", "2 h 5 min"
+local function formatDuration(a)
+	a = math.floor(math.abs(a) + 0.5)
+	local h, m, s = math.floor(a / 3600), math.floor((a % 3600) / 60), a % 60
+	local parts = {}
+	if h > 0 then parts[#parts + 1] = h .. ' h' end
+	if m > 0 then parts[#parts + 1] = m .. ' min' end
+	if s > 0 or #parts == 0 then parts[#parts + 1] = s .. ' s' end
+	return table.concat(parts, ' ')
+end
+
+-- "+1 min", "-45 s"
 local function formatOffset(sec)
-	local sign = sec < 0 and '-' or '+'
-	local a = math.abs(sec)
-	return string.format('%s%d s (%s%d:%02d:%02d)', sign, a, sign,
-		math.floor(a / 3600), math.floor((a % 3600) / 60), a % 60)
+	return (sec < 0 and '-' or '+') .. formatDuration(sec)
 end
 
 local function lastPathPart(path)
@@ -70,11 +75,11 @@ end
 --------------------------------------------------------------------------------
 -- photo sources
 
-local function photosOfActiveSources(catalog)
+local function photosOfActiveSources(catalog, subfolders)
 	local seen, photos = {}, {}
 	for _, source in ipairs(catalog:getActiveSources() or {}) do
 		-- LrTasks.pcall: catalog calls yield, plain pcall would fail
-		local ok, list = LrTasks.pcall(function() return source:getPhotos(true) end)
+		local ok, list = LrTasks.pcall(function() return source:getPhotos(subfolders) end)
 		if not ok then ok, list = LrTasks.pcall(function() return source:getPhotos() end) end
 		if ok and list then
 			for _, p in ipairs(list) do
@@ -105,9 +110,9 @@ local function photosOf(catalog, state)
 	if state.source == 'selection' then
 		return catalog:getTargetPhotos()
 	elseif state.source == 'folder' and state.folder then
-		return state.folder:getPhotos(true)
+		return state.folder:getPhotos(state.subfolders)
 	end
-	return photosOfActiveSources(catalog)
+	return photosOfActiveSources(catalog, state.subfolders)
 end
 
 --------------------------------------------------------------------------------
@@ -159,18 +164,49 @@ local function para(f, text, opts)
 	}
 end
 
-local function pairView(f, pr)
-	local function thumb(item, time)
-		return f:column {
-			spacing = f:label_spacing(),
+-- colours of the findings
+local STATUS_COLOR = {
+	ok = LrColor(0.13, 0.55, 0.25),
+	warn = LrColor(0.80, 0.47, 0.0),
+	error = LrColor(0.80, 0.20, 0.15),
+}
+
+-- one example: reference photo, the photo of the other camera at its
+-- corrected time, reference photo
+local function exampleView(f, ex, refLabel, otherLabel)
+	local function thumb(item, label, time, middle)
+		local col = {
+			spacing = 2,
+			fill_horizontal = 0,
+			f:static_text {
+				title = label,
+				font = '<system/small/bold>',
+				text_color = middle and STATUS_COLOR.warn or nil,
+				width = THUMB, alignment = 'center',
+			},
 			f:catalog_photo { photo = item.photo, width = THUMB, height = THUMB },
-			f:static_text { title = item.name .. '\n' .. formatClock(time), font = '<system/small>', height_in_lines = 2, width = THUMB },
+			f:static_text { title = item.name, font = '<system/small>', width = THUMB, alignment = 'center' },
+			f:static_text {
+				title = formatClock(time),
+				font = middle and '<system/small/bold>' or '<system/small>',
+				width = THUMB, alignment = 'center',
+			},
 		}
+		if middle and math.abs(time - item.time) >= 0.5 then
+			col[#col + 1] = f:static_text {
+				title = LOC('$$$/CaptureTimeSync/WasTime=was ^1', formatClock(item.time)),
+				font = '<system/small>', text_color = LrColor(0.5, 0.5, 0.5),
+				width = THUMB, alignment = 'center',
+			}
+		end
+		return f:column(col)
 	end
 	return f:row {
 		spacing = f:label_spacing(),
-		thumb(pr.before, pr.beforeTime),
-		thumb(pr.after, pr.afterTime),
+		fill_horizontal = 0,
+		thumb(ex.prev, refLabel, ex.prev.time),
+		thumb(ex.item, otherLabel, ex.time, true),
+		thumb(ex.next, refLabel, ex.next.time),
 	}
 end
 
@@ -182,103 +218,177 @@ local function cameraStatus(g)
 	return 'fix'
 end
 
--- "Confidence: high - ..." in words; the numbers follow as details
-local function confidenceText(r)
+-- confidence in one word; for anything but 'high' a short reason as well
+local function confidenceWords(r)
 	local level, reason = OffsetCalc.confidence(r)
-	local gap = string.format('%g', r.window)
+	local word
 	if level == 'high' then
-		return LOC('$$$/CaptureTimeSync/ConfHigh=Confidence: high - only this offset fits: no photo of one camera is closer than ^1 s to a photo of the other, and the cameras alternate often.', gap)
-	elseif reason == 'fewSwitches' then
-		return LOC '$$$/CaptureTimeSync/ConfFewSwitches=Confidence: medium - the offset fits, but the cameras rarely alternate. Check the pairs below.'
+		word = LOC '$$$/CaptureTimeSync/LevelHigh=high'
+	elseif level == 'medium' then
+		word = LOC '$$$/CaptureTimeSync/LevelMedium=medium'
+	else
+		word = LOC '$$$/CaptureTimeSync/LevelLow=low'
+	end
+	local why
+	if reason == 'fewSwitches' then
+		why = LOC '$$$/CaptureTimeSync/ConfFewSwitches=The cameras rarely alternate. Please check the photos below.'
 	elseif reason == 'smallGap' then
-		return LOC('$$$/CaptureTimeSync/ConfSmallGap=Confidence: medium - the offset fits, but some photos of both cameras are only ^1 s apart. Check the pairs below.', gap)
+		why = LOC('$$$/CaptureTimeSync/ConfSmallGap=Some photos of both cameras are only ^1 s apart. Please check the photos below.',
+			string.format('%g', r.window))
 	elseif reason == 'ambiguous' then
 		local alts = {}
-		for _, a in ipairs(r.alternatives) do alts[#alts + 1] = formatOffset(math.floor(a.center + 0.5)) end
-		return LOC('$$$/CaptureTimeSync/ConfAmbiguous=Confidence: low - other offsets fit almost as well: ^1. Check the pairs below carefully.',
+		for _, a in ipairs(r.alternatives) do alts[#alts + 1] = formatOffset(a.center) end
+		why = LOC('$$$/CaptureTimeSync/ConfAmbiguous=^1 would fit almost as well. Please check the photos below carefully.',
 			table.concat(alts, ', '))
+	elseif reason == 'tinyGap' then
+		why = LOC '$$$/CaptureTimeSync/ConfTinyGap=Photos of both cameras come within 1 s of each other. Please check the photos below carefully.'
 	end
-	return LOC '$$$/CaptureTimeSync/ConfTinyGap=Confidence: low - even at this offset, photos of both cameras come within 1 s of each other. Check the pairs below carefully.'
+	return word, why, level
+end
+
+-- small icon with a short text; the tooltip explains it
+local function chip(f, icon, text, tooltip)
+	return f:row {
+		spacing = f:label_spacing(),
+		fill_horizontal = 0, -- the result column fills; do not inherit that
+		f:picture { value = _PLUGIN:resourceId('chip-' .. icon .. '.png'), tooltip = tooltip },
+		f:static_text { title = text, font = '<system/small>', tooltip = tooltip },
+	}
+end
+
+-- two groups of icon chips: which camera (model, serial number) and what
+-- it means (photos, affected or not, and the confidence if there is one)
+local function cameraChips(f, g, affected, confidence)
+	local camera = { spacing = f:control_spacing(), fill_horizontal = 0 }
+	camera[#camera + 1] = chip(f, 'camera', g.model, LOC '$$$/CaptureTimeSync/TipCamera=Camera model')
+	if g.serial ~= '' then
+		camera[#camera + 1] = chip(f, 'serial', '…' .. g.serial:sub(-4),
+			LOC('$$$/CaptureTimeSync/TipSerial=Serial number ^1', g.serial))
+	end
+	local facts = { spacing = f:control_spacing(), fill_horizontal = 0 }
+	facts[#facts + 1] = chip(f, 'photos', affected
+		and LOC('$$$/CaptureTimeSync/ChipAffected=^1 photos affected', #g.items)
+		or LOC('$$$/CaptureTimeSync/ChipPhotos=^1 photos', #g.items))
+	if confidence then
+		facts[#facts + 1] = chip(f, 'conf-' .. confidence.level, confidence.text, confidence.tooltip)
+		-- hover is slow: the same explanation on click
+		facts[#facts + 1] = f:push_button {
+			title = 'ⓘ',
+			size = 'mini',
+			tooltip = confidence.tooltip,
+			action = function()
+				LrTasks.startAsyncTask(function()
+					LrDialogs.message(confidence.text, confidence.tooltip, 'info')
+				end)
+			end,
+		}
+	end
+	return f:row {
+		fill_horizontal = 0,
+		spacing = f:control_spacing(),
+		f:row(camera),
+		f:static_text { title = '|', font = '<system/small>' },
+		f:row(facts),
+	}
+end
+
+-- status icon and a coloured headline
+local function headlineRow(f, icon, text, colored)
+	return f:row {
+		spacing = f:label_spacing(),
+		fill_horizontal = 0,
+		f:picture { value = _PLUGIN:resourceId('status-' .. icon .. '.png') },
+		f:static_text { title = text, font = { name = '<system/bold>', size = 14 }, text_color = colored and STATUS_COLOR[icon] or nil },
+	}
+end
+
+-- the reference camera: its clock counts as right
+local function referenceView(f, ref)
+	return f:column {
+		spacing = f:label_spacing(),
+		fill_horizontal = 1,
+		headlineRow(f, 'ok', LOC('$$$/CaptureTimeSync/HeadReference=^1 is the reference - its clock counts as right', ref.label), false),
+		cameraChips(f, ref, false, nil),
+	}
 end
 
 local function cameraView(f, ref, g)
 	local r = g.result
 	local status = cameraStatus(g)
-	local rows = { spacing = f:control_spacing(), fill_horizontal = 1 }
+	local rows = { spacing = f:label_spacing(), fill_horizontal = 1 }
 	local function add(v) rows[#rows + 1] = v end
 
-	local headline
+	-- the finding: status icon and coloured text
+	local headline, icon
 	if status == 'sync' then
-		headline = LOC('$$$/CaptureTimeSync/HeadSync=✓  ^1 is in sync with ^2.', g.label, ref.label)
+		headline = LOC('$$$/CaptureTimeSync/HeadSync=^1 is in sync', g.label)
+		icon = 'ok'
 	elseif status == 'fix' then
 		if r.offset > 0 then
-			headline = LOC('$$$/CaptureTimeSync/HeadBehind=⚠  The clock of ^1 is behind by ^2.', g.label, formatOffset(r.offset))
+			headline = LOC('$$$/CaptureTimeSync/HeadBehind=The clock of ^1 is ^2 behind', g.label, formatDuration(r.offset))
 		else
-			headline = LOC('$$$/CaptureTimeSync/HeadAhead=⚠  The clock of ^1 is ahead by ^2.', g.label, formatOffset(-r.offset))
+			headline = LOC('$$$/CaptureTimeSync/HeadAhead=The clock of ^1 is ^2 ahead', g.label, formatDuration(r.offset))
 		end
+		icon = 'warn'
 	else
-		headline = LOC('$$$/CaptureTimeSync/HeadUnknown=✗  No clear offset found for ^1.', g.label)
+		headline = LOC('$$$/CaptureTimeSync/HeadUnknown=No clear offset for ^1', g.label)
+		icon = 'error'
 	end
-	add(f:static_text { title = headline, font = '<system/bold>' })
-	add(para(f, LOC('$$$/CaptureTimeSync/CameraDetail=^1, ^2 photos', g.detail, #g.items), { font = '<system/small>' }))
+	add(headlineRow(f, icon, headline, true))
+
+	local word, why, level
+	if r.found then word, why, level = confidenceWords(r) end
+	local meaning
+	if level == 'high' then
+		meaning = LOC('$$$/CaptureTimeSync/MeanHigh=High: only this one offset fits. No photo of one camera comes closer than ^1 s to a photo of the other, and the cameras alternate often. You can correct without worry.', num1(r.window))
+	elseif level == 'medium' then
+		meaning = LOC '$$$/CaptureTimeSync/MeanMedium=Medium: the offset fits, but less clearly. Look at the check photos before correcting.'
+	else
+		meaning = LOC '$$$/CaptureTimeSync/MeanLow=Low: other offsets fit almost as well. Check the photos carefully before correcting.'
+	end
+	add(cameraChips(f, g, status == 'fix', r.found and {
+		level = level,
+		text = LOC('$$$/CaptureTimeSync/ChipConfidence=Confidence ^1', word),
+		-- what the level means, then the numbers behind it
+		tooltip = meaning .. '\n\n' .. LOC('$$$/CaptureTimeSync/Details=Conflict-free between ^1 s and ^2 s, minimum gap ^3 s, ^4 % of the photos interleave.',
+			num1(r.from), num1(r.to), num1(r.window), string.format('%d', math.floor(r.nearShare * 100 + 0.5))),
+	}))
 
 	if r.found then
-		add(para(f, confidenceText(r)))
-		add(para(f, LOC('$$$/CaptureTimeSync/Details=Details: conflict-free between ^1 s and ^2 s, minimum gap ^3 s, ^4 % of the photos interleave.',
-			num1(r.from), num1(r.to), num1(r.window), string.format('%d', math.floor(r.nearShare * 100 + 0.5))),
-			{ font = '<system/small>' }))
-	elseif r.reason == 'simultaneous' then
-		add(para(f, LOC('$$$/CaptureTimeSync/NotFound=No conflict-free offset found within +/- ^1 minutes. Probably two photographers were shooting at the same time - the automatic method only works when one person alternates between cameras.',
-			tostring(Analysis.SEARCH_RANGE / 60))))
-		add(para(f, LOC('$$$/CaptureTimeSync/BestGuess=Best guess (low confidence): ^1', formatOffset(math.floor(r.bestOffset + 0.5))),
-			{ font = '<system/small>' }))
+		if why then add(para(f, why)) end
 	else
-		add(para(f, LOC '$$$/CaptureTimeSync/NoData=Not enough photos with a capture time.'))
+		if r.reason == 'simultaneous' then
+			add(para(f, LOC('$$$/CaptureTimeSync/NotFound=No conflict-free offset within ± ^1 min. Probably two people were shooting at the same time - the method needs one person alternating between cameras.',
+				tostring(Analysis.SEARCH_RANGE / 60))))
+			add(para(f, LOC('$$$/CaptureTimeSync/BestGuess=Best guess (uncertain): ^1', formatOffset(r.bestOffset)),
+				{ font = '<system/small>' }))
+		else
+			add(para(f, LOC '$$$/CaptureTimeSync/NoData=Not enough photos with a capture time.'))
+		end
 	end
 
-	local pairsList = g.pairs or {}
-	if #pairsList > 0 then
-		if status == 'sync' then
-			add(para(f, LOC '$$$/CaptureTimeSync/CheckPairsSync=Check: these photos follow each other directly - does the order look right?'))
-		else
-			add(para(f, LOC '$$$/CaptureTimeSync/CheckPairs=Check: after the correction these photos follow each other directly:'))
-		end
-		local row = { spacing = f:control_spacing() * 3 }
-		for _, pr in ipairs(pairsList) do row[#row + 1] = pairView(f, pr) end
+	-- check by eye: where the photos of this camera land between the reference photos
+	local examples = g.examples or {}
+	if #examples > 0 then
+		local row = { spacing = f:control_spacing() * 10, fill_horizontal = 0 }
+		for _, ex in ipairs(examples) do row[#row + 1] = exampleView(f, ex, ref.label, g.label) end
+		add(f:spacer { height = 6 })
+		add(f:separator { fill_horizontal = 1 })
+		add(f:static_text {
+			title = LOC('$$$/CaptureTimeSync/CheckHead=Check: does the ^1 photo in the middle fit in between?', g.label),
+			font = '<system/bold>',
+		})
+		add(para(f, status == 'sync'
+			and LOC('$$$/CaptureTimeSync/CheckTextSync=By capture time, the ^1 photo lies between these two ^2 photos. If it shows a moment in between, the clocks match.', g.label, ref.label)
+			or LOC('$$$/CaptureTimeSync/CheckText=After the correction, the ^1 photo lies between these two ^2 photos. If it shows a moment in between, the offset is right.', g.label, ref.label),
+			{ font = '<system/small>' }))
 		add(f:row(row))
 	end
 	return f:column(rows)
 end
 
--- numbered steps to correct one camera
-local function correctionView(f, g, onSelect)
-	local r = g.result
-	local example = g.items[1]
-	return f:column {
-		spacing = f:control_spacing(),
-		fill_horizontal = 1,
-		f:static_text { title = LOC('$$$/CaptureTimeSync/FixHead=Correct ^1 (^2 photos)', g.label, #g.items), font = '<system/bold>' },
-		para(f, LOC('$$$/CaptureTimeSync/Step1=1. Select the photos: the window closes, all photos of ^1 are selected and ^2 is the active photo.',
-			g.label, example.name)),
-		f:push_button {
-			title = LOC('$$$/CaptureTimeSync/SelectCamera=Select Photos of ^1', g.label),
-			action = function() onSelect(g) end,
-		},
-		para(f, LOC '$$$/CaptureTimeSync/Step2=2. In the Library grid choose Metadata > Edit Capture Time... > "Adjust to a specified date and time".'),
-		f:row {
-			spacing = f:label_spacing(),
-			f:static_text { title = LOC('$$$/CaptureTimeSync/Step3=3. Change ^1 to', formatTime(example.time)) },
-			f:edit_field { value = formatTime(example.time + r.offset), width_in_chars = 18 },
-			f:static_text { title = LOC '$$$/CaptureTimeSync/Step3b=and click Change All.' },
-		},
-		para(f, LOC '$$$/CaptureTimeSync/Step4=4. Open Capture Time Sync again: the camera should now be in sync.'),
-		para(f, LOC '$$$/CaptureTimeSync/RevertHint=Tip: if Lightroom shows a different time than above, run Metadata > Revert Capture Time to Original first and open the plug-in again.',
-			{ font = '<system/small>' }),
-	}
-end
-
 -- what the automatic mode will do
-local function autoView(f, catalog, toFix, onApply)
+local function autoView(f, catalog, toFix, ref)
 	local rows = { spacing = f:control_spacing(), fill_horizontal = 1 }
 
 	-- the files must be reachable; smart previews are not enough
@@ -288,31 +398,68 @@ local function autoView(f, catalog, toFix, onApply)
 		total = total + #g.items
 	end
 	if missing > 0 then
-		rows[#rows + 1] = f:static_text {
-			title = LOC('$$$/CaptureTimeSync/AutoMissing=⚠  ^1 of ^2 original files are not reachable.', missing, total),
-			font = '<system/bold>',
-		}
-		rows[#rows + 1] = para(f, LOC '$$$/CaptureTimeSync/AutoMissingHint=The automatic mode writes to the files - smart previews are not enough. Connect the drive with the originals and click Recalculate. Photos without a file are skipped.')
+		-- the most common reason why nothing can be corrected: make it stand out
+		if missing == total then
+			rows[#rows + 1] = headlineRow(f, 'error', LOC '$$$/CaptureTimeSync/AutoMissingAll=Original files not reachable - cannot correct', true)
+		else
+			rows[#rows + 1] = headlineRow(f, 'warn', LOC('$$$/CaptureTimeSync/AutoMissing=^1 of ^2 original files not reachable', missing, total), true)
+		end
+		rows[#rows + 1] = para(f, missing == total
+			and LOC '$$$/CaptureTimeSync/AutoMissingAllHint=Lightroom only has smart previews of these photos. To change the capture time the plug-in needs the original files: connect the drive with the originals, then click Recalculate.'
+			or LOC '$$$/CaptureTimeSync/AutoMissingHint=Lightroom only has smart previews of these photos. Connect the drive with the originals and click Recalculate - otherwise these photos are skipped.')
+		rows[#rows + 1] = f:separator { fill_horizontal = 1 }
 	end
 
-	rows[#rows + 1] = para(f, LOC '$$$/CaptureTimeSync/AutoIntro=The plug-in corrects the capture time itself:')
-	for _, g in ipairs(toFix) do
-		rows[#rows + 1] = f:static_text {
-			title = LOC('$$$/CaptureTimeSync/AutoJob=^1: shift ^2 photos by ^3', g.label, #g.items, formatOffset(g.result.offset)),
-			font = '<system/bold>',
+	-- per camera: what moves, shown on its first and last photo
+	local gray = LrColor(0.5, 0.5, 0.5)
+	local function beforeAfter(caption, item, offset)
+		return f:row {
+			spacing = f:control_spacing(),
+			fill_horizontal = 0,
+			f:static_text { title = caption, font = '<system/small>', text_color = gray, width_in_chars = 12 },
+			f:static_text { title = item.name, font = '<system/small>', width_in_chars = 16 },
+			f:static_text { title = formatClock(item.time), font = '<system/small>', text_color = gray },
+			f:static_text { title = '→', font = '<system/small>' },
+			f:static_text { title = formatClock(item.time + offset), font = '<system/small/bold>' },
 		}
 	end
-	rows[#rows + 1] = para(f, LOC '$$$/CaptureTimeSync/AutoHow=Lightroom first saves the metadata of these photos to the files (raw photos: to the XMP sidecar file), the plug-in shifts the time there with ExifTool, and Lightroom reads it back. Raw files themselves are not changed.')
-	rows[#rows + 1] = para(f, LOC '$$$/CaptureTimeSync/AutoBackup=Recommended: back up the catalog first (File > Back Up Catalog... or at the next restart).',
-		{ font = '<system/small>' })
-	local title
-	if #toFix == 1 then
-		title = LOC('$$$/CaptureTimeSync/CorrectCamera=Correct ^1 Now', toFix[1].label)
-	else
-		title = LOC '$$$/CaptureTimeSync/CorrectAll=Correct Now'
+	for _, g in ipairs(toFix) do
+		local offset = g.result.offset
+		rows[#rows + 1] = f:static_text {
+			title = offset > 0
+				and LOC('$$$/CaptureTimeSync/AutoJobLater=Set ^1 photos of ^2 ^3 later', #g.items, g.label, formatDuration(offset))
+				or LOC('$$$/CaptureTimeSync/AutoJobEarlier=Set ^1 photos of ^2 ^3 earlier', #g.items, g.label, formatDuration(offset)),
+			font = '<system/bold>',
+		}
+		rows[#rows + 1] = beforeAfter(LOC '$$$/CaptureTimeSync/FirstPhoto=first photo', g.items[1], offset)
+		rows[#rows + 1] = beforeAfter(LOC '$$$/CaptureTimeSync/LastPhoto=last photo', g.items[#g.items], offset)
 	end
-	rows[#rows + 1] = f:push_button { title = title, action = onApply, enabled = missing < total }
-	return f:column(rows)
+
+	-- what happens, in three short lines
+	rows[#rows + 1] = f:spacer { height = 2 }
+	local effects = {
+		LOC('$$$/CaptureTimeSync/Effect1=• In Lightroom the photos then sort correctly between the photos of ^1.', ref.label),
+		LOC '$$$/CaptureTimeSync/Effect2=• Only the capture time changes - in the XMP sidecar files (raw) or in the file itself (JPEG, DNG, HEIC, TIFF). Raw files stay untouched.',
+		LOC '$$$/CaptureTimeSync/Effect3=• Afterwards the window offers to undo the correction.',
+	}
+	for _, text in ipairs(effects) do
+		rows[#rows + 1] = para(f, text, { font = '<system/small>', chars = 130 })
+	end
+	return f:column(rows), missing < total
+end
+
+-- big verdict at the top of the window
+local function verdict(res, toFix, unknown)
+	if res.error then
+		return LOC '$$$/CaptureTimeSync/VerdictError=Nothing to compare yet'
+	elseif #toFix == 1 then
+		return LOC('$$$/CaptureTimeSync/VerdictFixOne=^1 needs a correction', toFix[1].label)
+	elseif #toFix > 1 then
+		return LOC('$$$/CaptureTimeSync/VerdictFixMany=^1 cameras need a correction', #toFix)
+	elseif unknown > 0 then
+		return LOC '$$$/CaptureTimeSync/VerdictUnknown=No clear result'
+	end
+	return LOC '$$$/CaptureTimeSync/VerdictSync=All cameras are in sync'
 end
 
 --------------------------------------------------------------------------------
@@ -327,14 +474,13 @@ local function lastCorrection(catalog)
 	return last
 end
 
--- "TN4 +60 s (+0:01:00), 71 photos"
+-- "TN4 +1 min"
 local function describeCorrection(last)
-	local parts, count = {}, 0
+	local parts = {}
 	for _, job in ipairs(last.jobs) do
 		parts[#parts + 1] = string.format('%s %s', job.label, formatOffset(job.offset))
-		count = count + #job.paths
 	end
-	return LOC('$$$/CaptureTimeSync/UndoWhat=^1, ^2 photos', table.concat(parts, ', '), count)
+	return table.concat(parts, ', ')
 end
 
 local function rememberCorrection(catalog, done)
@@ -364,9 +510,21 @@ local function undoJobs(catalog, last)
 	return jobs
 end
 
+-- big step heading above a box
+local function section(f, title, box)
+	box.fill_horizontal = 1
+	box.spacing = box.spacing or f:control_spacing()
+	return f:column {
+		spacing = f:label_spacing(),
+		fill_horizontal = 1,
+		f:static_text { title = title, font = { name = '<system/bold>', size = 14 } },
+		f:group_box(box),
+	}
+end
+
 --------------------------------------------------------------------------------
 -- one dialog for one result; returns 'ok', 'cancel', 'reload', 'chooseFolder',
--- 'apply' (automatic mode), 'select' (manual mode, state.selectGroup) or 'other' (undo)
+-- 'apply' (correct) or 'other' (undo)
 
 local function showDialog(context, catalog, state, res)
 	local f = LrView.osFactory()
@@ -395,140 +553,136 @@ local function showDialog(context, catalog, state, res)
 	local popup = f:popup_menu { items = sourceItems, value = bind 'source', width_in_chars = 40 }
 	anchor = popup
 
-	local summary
-	if res.error then
-		summary = res.error
-	else
-		local cams = {}
-		for _, g in ipairs(res.groups) do cams[#cams + 1] = string.format('%s (%d)', g.label, #g.items) end
-		summary = LOC('$$$/CaptureTimeSync/StatusDone=^1 photos from ^2 cameras: ^3', res.photoCount, #res.groups, table.concat(cams, ', '))
-		if res.skipped > 0 then
-			summary = summary .. '\n' .. LOC('$$$/CaptureTimeSync/Skipped=^1 photos without capture time were skipped.', res.skipped)
-		end
-	end
+	props.subfolders = state.subfolders
+	props:addObserver('subfolders', function(_, _, value)
+		state.subfolders = value
+		prefs.subfolders = value
+		closeWith('reload')
+	end)
 
-	local content = {
-		spacing = f:dialog_spacing(),
-		f:group_box {
-			title = LOC '$$$/CaptureTimeSync/Section1=1. Photos of the shoot',
-			fill_horizontal = 1,
-			spacing = f:control_spacing(),
+	local photosBox = {
 			f:row {
 				spacing = f:control_spacing(),
+				fill_horizontal = 1,
 				popup,
+				f:checkbox {
+					title = LOC '$$$/CaptureTimeSync/Subfolders=Include subfolders',
+					value = bind 'subfolders',
+					enabled = state.source ~= 'selection',
+				},
 				f:push_button {
 					title = LOC '$$$/CaptureTimeSync/ChooseFolder=Choose Folder...',
 					action = function() closeWith('chooseFolder') end,
 				},
+				f:spacer { fill_horizontal = 1 },
 				f:push_button {
 					title = LOC '$$$/CaptureTimeSync/Refresh=Recalculate',
 					action = function() closeWith('reload') end,
 				},
 			},
-			para(f, summary, { font = res.error and nil or '<system/small>' }),
-		},
+	}
+	if res.error then
+		photosBox[#photosBox + 1] = para(f, res.error)
+	elseif res.skipped > 0 then
+		photosBox[#photosBox + 1] = para(f, LOC('$$$/CaptureTimeSync/Skipped=^1 photos without capture time were skipped.', res.skipped),
+			{ font = '<system/small>' })
+	end
+	local content = {
+		spacing = f:dialog_spacing(),
+		section(f, LOC '$$$/CaptureTimeSync/Section1=1  Photos', photosBox),
 	}
 
-	local toFix = {}
+	local toFix, unknown = {}, 0
+	local correctVerb -- set when the main button corrects
 	if not res.error then
 		local ref = res.groups[1]
 
 		-- 2. result
-		local result = {
-			title = LOC '$$$/CaptureTimeSync/Section2=2. Result',
-			fill_horizontal = 1,
-			spacing = f:dialog_spacing(),
-			para(f, LOC('$$$/CaptureTimeSync/Reference=Reference: ^1 (^2, ^3 photos) - the camera with the most photos. The other cameras are compared with it.',
-				ref.label, ref.detail, #ref.items), { font = '<system/small>' }),
-		}
+		local result = { spacing = f:dialog_spacing(), referenceView(f, ref) }
 		for c = 2, math.min(#res.groups, MAX_CAMERAS + 1) do
 			local g = res.groups[c]
-			if c > 2 then result[#result + 1] = f:separator { fill_horizontal = 1 } end
+			result[#result + 1] = f:separator { fill_horizontal = 1 }
 			result[#result + 1] = cameraView(f, ref, g)
-			if cameraStatus(g) == 'fix' then toFix[#toFix + 1] = g end
+			local status = cameraStatus(g)
+			if status == 'fix' then toFix[#toFix + 1] = g end
+			if status == 'unknown' then unknown = unknown + 1 end
 		end
 		if #res.groups - 1 > MAX_CAMERAS then
 			result[#result + 1] = para(f, LOC('$$$/CaptureTimeSync/TooMany=Only the first ^1 cameras are shown.', MAX_CAMERAS + 1),
 				{ font = '<system/small>' })
 		end
-		content[#content + 1] = f:group_box(result)
+		content[#content + 1] = section(f, LOC '$$$/CaptureTimeSync/Section2=2  Result', result)
 
 		-- 3. correct
 		if #toFix > 0 then
-			local correct = {
-				title = LOC '$$$/CaptureTimeSync/Section3=3. Correct',
-				fill_horizontal = 1,
-				spacing = f:dialog_spacing(),
-			}
-
-			-- automatic or manual; manual by default when the result is uncertain
 			local autoOk = AutoApply.available()
-			if not state.modeChosen then
-				state.mode = autoOk and 'auto' or 'manual'
-				for _, g in ipairs(toFix) do
-					if OffsetCalc.confidence(g.result) == 'low' then state.mode = 'manual' end
-				end
-			end
-			props.mode = state.mode
-			props:addObserver('mode', function(_, _, value)
-				state.mode = value
-				state.modeChosen = true
-			end)
+			local correct = { spacing = f:dialog_spacing() }
 
 			state.autoJobs = {}
+			local lowConfidence = false
 			for _, g in ipairs(toFix) do
 				state.autoJobs[#state.autoJobs + 1] = { label = g.label, items = g.items, offset = g.result.offset }
+				if OffsetCalc.confidence(g.result) == 'low' then lowConfidence = true end
 			end
 
-			local autoTab
-			if autoOk then
-				autoTab = autoView(f, catalog, toFix, function() closeWith('apply') end)
+			if not autoOk then
+				correct[#correct + 1] = para(f, LOC '$$$/CaptureTimeSync/AutoUnavailable=Correcting needs macOS (Perl) and the bundled ExifTool.')
 			else
-				autoTab = para(f, LOC '$$$/CaptureTimeSync/AutoUnavailable=The automatic mode needs macOS (Perl) and the bundled ExifTool.')
+				if lowConfidence then
+					correct[#correct + 1] = f:static_text {
+						title = LOC '$$$/CaptureTimeSync/LowHint=⚠  Uncertain result - check the photos above before correcting.',
+						font = '<system/bold>',
+					}
+				end
+				local view, canApply = autoView(f, catalog, toFix, ref)
+				correct[#correct + 1] = view
+				-- the dialog's main (blue) button corrects; no action button in
+				-- the window itself, so there is nothing to click by mistake
+				if canApply then
+					correctVerb = #toFix == 1
+						and LOC('$$$/CaptureTimeSync/CorrectCamera=Correct ^1 Now', toFix[1].label)
+						or LOC '$$$/CaptureTimeSync/CorrectAll=Correct Now'
+				end
 			end
-
-			local manual = { spacing = f:dialog_spacing(), fill_horizontal = 1 }
-			local function onSelect(g)
-				state.selectGroup = g
-				closeWith('select')
-			end
-			for i, g in ipairs(toFix) do
-				if i > 1 then manual[#manual + 1] = f:separator { fill_horizontal = 1 } end
-				manual[#manual + 1] = correctionView(f, g, onSelect)
-			end
-
-			-- tabs switch the content natively; hidden views would keep their space
-			-- and overlapping views were not hidden reliably
-			correct[#correct + 1] = f:tab_view {
-				value = bind 'mode',
-				fill_horizontal = 1,
-				f:tab_view_item {
-					identifier = 'auto',
-					title = LOC '$$$/CaptureTimeSync/ModeAuto=Automatic',
-					autoTab,
-				},
-				f:tab_view_item {
-					identifier = 'manual',
-					title = LOC '$$$/CaptureTimeSync/ModeManual=Manual',
-					f:column(manual),
-				},
-			}
-			content[#content + 1] = f:group_box(correct)
+			content[#content + 1] = section(f, LOC '$$$/CaptureTimeSync/Section3=3  Correct', correct)
 		end
 	end
+
+	-- header: stopwatch, verdict in large type, what was compared
+	local sub
+	if res.error then
+		sub = LOC '$$$/CaptureTimeSync/SubError=Choose the photos of the shoot below.'
+	else
+		sub = LOC('$$$/CaptureTimeSync/Sub=^1 photos · ^2 cameras', res.photoCount, #res.groups)
+	end
+	table.insert(content, 1, f:row {
+		spacing = f:control_spacing() * 2,
+		f:picture { value = _PLUGIN:resourceId('icon.png') },
+		f:column {
+			spacing = f:label_spacing(),
+			f:static_text { title = verdict(res, toFix, unknown), font = { name = '<system/bold>', size = 17 } },
+			f:static_text {
+				title = sub,
+				font = '<system/small>',
+			},
+		},
+	})
 	content.bind_to_object = props
 
-	local actionVerb = #toFix > 0 and LOC '$$$/CaptureTimeSync/CloseButton=Close'
-		or LOC '$$$/CaptureTimeSync/DoneButton=Done'
+	-- main button: correct when that is possible; Close is always there
+	local closeVerb = LOC '$$$/CaptureTimeSync/CloseButton=Close'
+	local actionVerb = correctVerb or closeVerb
+	local cancelVerb = correctVerb and closeVerb or '< exclude >'
 
 	local last = lastCorrection(catalog)
 	local answer = LrDialogs.presentModalDialog {
 		title = LOC '$$$/CaptureTimeSync/PluginName=Capture Time Sync',
 		contents = f:column(content),
 		actionVerb = actionVerb,
-		cancelVerb = '< exclude >',
-		otherVerb = last and LOC('$$$/CaptureTimeSync/UndoLast=Undo Last Correction (^1)', describeCorrection(last)) or nil,
+		cancelVerb = cancelVerb,
+		otherVerb = last and LOC('$$$/CaptureTimeSync/UndoLast=Undo ^1', describeCorrection(last)) or nil,
 	}
+	if answer == 'ok' and correctVerb then return 'apply' end
 	return answer
 end
 
@@ -547,7 +701,7 @@ local function runAutomatic(catalog, jobs, undo)
 		or LOC('$$$/CaptureTimeSync/ConfirmTitle=Correct the capture time of ^1 photos?', count)
 	local confirm = LrDialogs.confirm(
 		title,
-		LOC('$$$/CaptureTimeSync/ConfirmText=^1. Lightroom saves the metadata of these photos to the files, the plug-in shifts the time there and Lightroom reads it back. Raw files themselves are not changed. Lightroom may ask "Read metadata from selected file?" - tick "Don\'t show again" and click Read, otherwise it asks for every photo.',
+		LOC('$$$/CaptureTimeSync/ConfirmText=^1.\n\nIf Lightroom asks "Read metadata from selected file?", tick "Don\'t show again" and click Read - otherwise it asks for every photo.',
 			table.concat(names, ', ')),
 		undo and LOC '$$$/CaptureTimeSync/UndoButton=Undo' or LOC '$$$/CaptureTimeSync/ConfirmButton=Correct',
 		LOC '$$$/CaptureTimeSync/CancelButton=Cancel')
@@ -622,11 +776,11 @@ LrFunctionContext.postAsyncTaskWithContext('CaptureTimeSync', function(context)
 	LrDialogs.attachErrorDialogToFunctionContext(context)
 
 	local catalog = LrApplication.activeCatalog()
-	local state = { source = 'active', folder = nil, folderPath = '' }
+	local state = { source = 'active', folder = nil, folderPath = '', subfolders = prefs.subfolders ~= false }
 
-	local answer
+	local answer, res
 	while true do
-		local res = analyze(catalog, state)
+		res = analyze(catalog, state)
 		LrFunctionContext.callWithContext('CaptureTimeSync.dialog', function(dialogContext)
 			answer = showDialog(dialogContext, catalog, state, res)
 		end)
@@ -663,17 +817,6 @@ LrFunctionContext.postAsyncTaskWithContext('CaptureTimeSync', function(context)
 					prefs.lastCorrection = nil
 				end
 			end
-		elseif answer == 'select' then
-			local g = state.selectGroup
-			if g then
-				if state.source == 'folder' and state.folder then
-					LrTasks.pcall(function() catalog:setActiveSources(state.folder) end)
-				end
-				local others = {}
-				for i = 2, #g.items do others[#others + 1] = g.items[i].photo end
-				catalog:setSelectedPhotos(g.items[1].photo, others)
-			end
-			break
 		elseif answer ~= 'reload' then
 			break
 		end

@@ -34,15 +34,13 @@ Requires Lightroom Classic (SDK 6 or later).
 ## Usage
 
 1. **Library > Plug-in Extras > Sync Camera Clocks...** - with or without a selection.
-2. In the window, choose which photos to analyse:
-   - **Selected photos** (default if at least two photos are selected),
-   - **Current source** - the folder or collection you are looking at,
-   - **Choose Folder...** - any folder of the catalog.
-
-   The result updates right in the window; change the source or click **Recalculate** at any time.
-3. Read the offset and the instructions, check the thumbnail pairs.
-4. Click **Select Photos** - all photos of the camera to correct are selected, with the example photo as the active photo. (The button is disabled when all cameras are already in sync.)
-5. **Metadata > Edit Capture Time > Adjust to a specified date and time**, enter the target time shown by the plug-in, **Change All**.
+2. The window guides you through three steps:
+   1. **Photos of the shoot** - the **current folder** (or collection) is preselected; alternatively **Selected photos** or **Choose Folder...**. After a change or **Recalculate** the window reopens with the new result.
+   2. **Result** - per camera ✓ in sync, ⚠ offset or ✗ unclear, plus thumbnail check pairs.
+   3. **Correct** (only when needed) - numbered steps with the target time ready to copy.
+3. Click **Select Photos of ...** - all photos of the camera to correct are selected, with the example photo as the active photo.
+4. **Metadata > Edit Capture Time > Adjust to a specified date and time**, enter the target time shown by the plug-in, **Change All**.
+5. Open the plug-in again: the camera should now show ✓ in sync.
 
 Tip: if you already experimented with capture times, use **Metadata > Revert Capture Time to Original** first. Edits of the capture time add up.
 

@@ -90,5 +90,23 @@ do
 	check('check pairs ordered', okGap)
 end
 
+-- 6) confidence in words
+do
+	local function r(t) t.found = true; t.ambiguous = t.ambiguous or false; return t end
+	local lvl = OffsetCalc.confidence(r { window = 3, nearShare = 0.49 })
+	check('confidence high', lvl == 'high')
+	local l2, why2 = OffsetCalc.confidence(r { window = 3, nearShare = 0.2 })
+	check('confidence few switches', l2 == 'medium' and why2 == 'fewSwitches')
+	local l3, why3 = OffsetCalc.confidence(r { window = 1, nearShare = 0.5 })
+	check('confidence small gap', l3 == 'medium' and why3 == 'smallGap')
+	local l4, why4 = OffsetCalc.confidence(r { window = 3, nearShare = 0.5, ambiguous = true })
+	check('confidence ambiguous', l4 == 'low' and why4 == 'ambiguous')
+	local l5, why5 = OffsetCalc.confidence(r { window = 0.5, nearShare = 0.5 })
+	check('confidence tiny gap', l5 == 'low' and why5 == 'tinyGap')
+	check('confidence not found', OffsetCalc.confidence({ found = false }) == nil)
+	local a, b = singleShooter(60, 200)
+	check('confidence synthetic shoot', OffsetCalc.confidence(OffsetCalc.estimate(a, b)) == 'high')
+end
+
 print(failures == 0 and '\nAll tests passed.' or ('\n' .. failures .. ' test(s) failed.'))
 os.exit(failures == 0 and 0 or 1)

@@ -194,4 +194,23 @@ function OffsetCalc.checkPairs(refItems, otherItems, offset, count, minSpacing)
 	return picked, #switches
 end
 
+--[[
+Confidence of a found offset, in words instead of numbers.
+Returns level, reason:
+  'high',   nil          one clear range, gap >= 2 s, cameras interleave often
+  'medium', 'fewSwitches' clear range, but the cameras rarely interleave
+  'medium', 'smallGap'   clear range, but photos of both cameras come close
+  'low',    'ambiguous'  other offsets fit almost as well
+  'low',    'tinyGap'    only conflict-free with a gap below 1 s
+  nil                    no offset found
+]]
+function OffsetCalc.confidence(result)
+	if not result or not result.found then return nil end
+	if result.ambiguous then return 'low', 'ambiguous' end
+	if result.window < 1 then return 'low', 'tinyGap' end
+	if result.window < 2 then return 'medium', 'smallGap' end
+	if result.nearShare < 0.3 then return 'medium', 'fewSwitches' end
+	return 'high', nil
+end
+
 return OffsetCalc

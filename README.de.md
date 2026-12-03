@@ -34,15 +34,13 @@ Voraussetzung: Lightroom Classic (SDK 6 oder neuer).
 ## Benutzung
 
 1. **Bibliothek > Zusatzmoduloptionen > Kamerazeiten abgleichen …** – mit oder ohne Auswahl.
-2. Im Fenster wählen, welche Bilder geprüft werden:
-   - **Markierte Bilder** (Standard, wenn mindestens zwei Bilder markiert sind),
-   - **Aktuelle Quelle** – der Ordner oder die Sammlung, die du gerade ansiehst,
-   - **Ordner wählen …** – ein beliebiger Ordner im Katalog.
-
-   Das Ergebnis aktualisiert sich direkt im Fenster. Du kannst jederzeit die Quelle wechseln oder auf **Neu berechnen** klicken.
-3. Versatz und Anleitung lesen, Kontrollpaare prüfen.
-4. Auf **Bilder auswählen** klicken. Damit sind alle Bilder der zu korrigierenden Kamera markiert, das Beispielbild ist aktiv. (Laufen alle Kameras schon synchron, ist der Button ausgegraut.)
-5. **Metadaten > Aufnahmezeit bearbeiten > Auf angegebenes Datum und Uhrzeit einstellen**, die angezeigte Zielzeit eintragen, **Alle ändern**.
+2. Das Fenster führt in drei Schritten durch den Abgleich:
+   1. **Bilder des Shootings** – vorausgewählt ist der **aktuelle Ordner** (oder die Sammlung), alternativ **Markierte Bilder** oder **Ordner wählen …**. Nach einem Wechsel oder **Neu berechnen** öffnet sich das Fenster mit dem neuen Ergebnis.
+   2. **Ergebnis** – je Kamera ✓ synchron, ⚠ mit Versatz oder ✗ unklar, dazu Kontrollpaare als Vorschaubilder.
+   3. **Korrigieren** (nur wenn nötig) – nummerierte Schritte mit der Zielzeit zum Kopieren.
+3. Auf **Bilder von … auswählen** klicken. Damit sind alle Bilder der zu korrigierenden Kamera markiert, das Beispielbild ist aktiv.
+4. **Metadaten > Aufnahmezeit bearbeiten > Auf angegebenes Datum und Uhrzeit einstellen**, die angezeigte Zielzeit eintragen, **Alle ändern**.
+5. Plugin erneut öffnen: Die Kamera sollte jetzt als ✓ synchron erscheinen.
 
 Tipp: Wenn du schon an den Aufnahmezeiten herumprobiert hast, zuerst **Metadaten > Aufnahmezeit auf Original zurücksetzen**. Änderungen der Aufnahmezeit addieren sich.
 

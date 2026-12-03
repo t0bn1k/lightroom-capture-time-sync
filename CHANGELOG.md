@@ -6,6 +6,7 @@ All notable changes. Versions follow [semantic versioning](https://semver.org).
 
 ### Fixed
 - Plug-in Manager: **What's New** works also when the plug-in is up to date (opens the notes of the latest release, offline the list of releases).
+- The window was much wider than needed since 0.5.1; paragraphs are measured by letters instead of bytes.
 
 ## [0.5.1] - 2026-12-03
 

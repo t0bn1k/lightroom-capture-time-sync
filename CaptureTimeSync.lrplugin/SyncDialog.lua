@@ -151,10 +151,14 @@ end
 local function para(f, text, opts)
 	opts = opts or {}
 	local chars = opts.chars or TEXT_CHARS
-	if opts.font == '<system/small>' then chars = math.floor(chars * 1.15) end
+	-- width_in_chars counts wide average characters: a line holds more letters
+	-- than that, in the small font about 1.5 times as many
+	local perLine = opts.font == '<system/small>' and math.floor(chars * 1.5) or chars
 	local lines = 0
 	for line in (text .. '\n'):gmatch('(.-)\n') do
-		lines = lines + math.max(1, math.ceil(#line / chars))
+		-- count letters, not bytes: umlauts and dashes take two or three bytes
+		local letters = #line:gsub('[\128-\191]', '')
+		lines = lines + math.max(1, math.ceil(letters / perLine))
 	end
 	return f:static_text {
 		title = text,
@@ -443,7 +447,7 @@ local function autoView(f, catalog, toFix, ref)
 		LOC '$$$/CaptureTimeSync/Effect3=• Afterwards the window offers to undo the correction.',
 	}
 	for _, text in ipairs(effects) do
-		rows[#rows + 1] = para(f, text, { font = '<system/small>', chars = 180 })
+		rows[#rows + 1] = para(f, text, { font = '<system/small>', chars = 110 })
 	end
 	return f:column(rows), missing < total
 end

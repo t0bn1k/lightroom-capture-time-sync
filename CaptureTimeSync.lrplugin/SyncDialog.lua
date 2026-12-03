@@ -24,10 +24,13 @@ local LrDate = import 'LrDate'
 local LrDialogs = import 'LrDialogs'
 local LrFunctionContext = import 'LrFunctionContext'
 local LrTasks = import 'LrTasks'
+local LrPathUtils = import 'LrPathUtils'
+local LrPrefs = import 'LrPrefs'
 local LrView = import 'LrView'
 
 local Analysis = require 'Analysis'
 local OffsetCalc = require 'OffsetCalc'
+local AutoApply = require 'AutoApply'
 
 local MAX_CAMERAS = 3 -- cameras shown besides the reference
 local THUMB = 140
@@ -248,15 +251,19 @@ local function cameraView(f, ref, g)
 end
 
 -- numbered steps to correct one camera
-local function correctionView(f, g, buttonTitle)
+local function correctionView(f, g, onSelect)
 	local r = g.result
 	local example = g.items[1]
 	return f:column {
 		spacing = f:control_spacing(),
 		fill_horizontal = 1,
 		f:static_text { title = LOC('$$$/CaptureTimeSync/FixHead=Correct ^1 (^2 photos)', g.label, #g.items), font = '<system/bold>' },
-		para(f, LOC('$$$/CaptureTimeSync/Step1=1. Click "^1". The window closes, all photos of ^2 are selected and ^3 is the active photo.',
-			buttonTitle, g.label, example.name)),
+		para(f, LOC('$$$/CaptureTimeSync/Step1=1. Select the photos: the window closes, all photos of ^1 are selected and ^2 is the active photo.',
+			g.label, example.name)),
+		f:push_button {
+			title = LOC('$$$/CaptureTimeSync/SelectCamera=Select Photos of ^1', g.label),
+			action = function() onSelect(g) end,
+		},
 		para(f, LOC '$$$/CaptureTimeSync/Step2=2. In the Library grid choose Metadata > Edit Capture Time... > "Adjust to a specified date and time".'),
 		f:row {
 			spacing = f:label_spacing(),
@@ -270,8 +277,96 @@ local function correctionView(f, g, buttonTitle)
 	}
 end
 
+-- what the automatic mode will do
+local function autoView(f, catalog, toFix, onApply)
+	local rows = { spacing = f:control_spacing(), fill_horizontal = 1 }
+
+	-- the files must be reachable; smart previews are not enough
+	local missing, total = 0, 0
+	for _, g in ipairs(toFix) do
+		missing = missing + AutoApply.countMissing(catalog, g.items)
+		total = total + #g.items
+	end
+	if missing > 0 then
+		rows[#rows + 1] = f:static_text {
+			title = LOC('$$$/CaptureTimeSync/AutoMissing=⚠  ^1 of ^2 original files are not reachable.', missing, total),
+			font = '<system/bold>',
+		}
+		rows[#rows + 1] = para(f, LOC '$$$/CaptureTimeSync/AutoMissingHint=The automatic mode writes to the files - smart previews are not enough. Connect the drive with the originals and click Recalculate. Photos without a file are skipped.')
+	end
+
+	rows[#rows + 1] = para(f, LOC '$$$/CaptureTimeSync/AutoIntro=The plug-in corrects the capture time itself:')
+	for _, g in ipairs(toFix) do
+		rows[#rows + 1] = f:static_text {
+			title = LOC('$$$/CaptureTimeSync/AutoJob=^1: shift ^2 photos by ^3', g.label, #g.items, formatOffset(g.result.offset)),
+			font = '<system/bold>',
+		}
+	end
+	rows[#rows + 1] = para(f, LOC '$$$/CaptureTimeSync/AutoHow=Lightroom first saves the metadata of these photos to the files (raw photos: to the XMP sidecar file), the plug-in shifts the time there with ExifTool, and Lightroom reads it back. Raw files themselves are not changed.')
+	rows[#rows + 1] = para(f, LOC '$$$/CaptureTimeSync/AutoBackup=Recommended: back up the catalog first (File > Back Up Catalog... or at the next restart).',
+		{ font = '<system/small>' })
+	local title
+	if #toFix == 1 then
+		title = LOC('$$$/CaptureTimeSync/CorrectCamera=Correct ^1 Now', toFix[1].label)
+	else
+		title = LOC '$$$/CaptureTimeSync/CorrectAll=Correct Now'
+	end
+	rows[#rows + 1] = f:push_button { title = title, action = onApply, enabled = missing < total }
+	return f:column(rows)
+end
+
 --------------------------------------------------------------------------------
--- one dialog for one result; returns 'ok', 'cancel', 'reload' or 'chooseFolder'
+-- undo: the last automatic correction is kept in the plug-in preferences
+-- (catalog, per camera the offset and the paths of the corrected photos)
+
+local prefs = LrPrefs.prefsForPlugin()
+
+local function lastCorrection(catalog)
+	local last = prefs.lastCorrection
+	if type(last) ~= 'table' or last.catalog ~= catalog:getPath() or type(last.jobs) ~= 'table' then return nil end
+	return last
+end
+
+-- "TN4 +60 s (+0:01:00), 71 photos"
+local function describeCorrection(last)
+	local parts, count = {}, 0
+	for _, job in ipairs(last.jobs) do
+		parts[#parts + 1] = string.format('%s %s', job.label, formatOffset(job.offset))
+		count = count + #job.paths
+	end
+	return LOC('$$$/CaptureTimeSync/UndoWhat=^1, ^2 photos', table.concat(parts, ', '), count)
+end
+
+local function rememberCorrection(catalog, done)
+	local byKey, jobs = {}, {}
+	for _, d in ipairs(done) do
+		local key = d.label .. '|' .. d.offset
+		if not byKey[key] then
+			byKey[key] = { label = d.label, offset = d.offset, paths = {} }
+			jobs[#jobs + 1] = byKey[key]
+		end
+		table.insert(byKey[key].paths, d.path)
+	end
+	prefs.lastCorrection = { catalog = catalog:getPath(), when = LrDate.currentTime(), jobs = jobs }
+end
+
+-- jobs that shift the photos of the last correction back
+local function undoJobs(catalog, last)
+	local jobs = {}
+	for _, job in ipairs(last.jobs) do
+		local items = {}
+		for _, path in ipairs(job.paths) do
+			local photo = catalog:findPhotoByPath(path)
+			if photo then items[#items + 1] = { photo = photo, name = LrPathUtils.leafName(path) } end
+		end
+		if #items > 0 then jobs[#jobs + 1] = { label = job.label, items = items, offset = -job.offset } end
+	end
+	return jobs
+end
+
+--------------------------------------------------------------------------------
+-- one dialog for one result; returns 'ok', 'cancel', 'reload', 'chooseFolder',
+-- 'apply' (automatic mode), 'select' (manual mode, state.selectGroup) or 'other' (undo)
 
 local function showDialog(context, catalog, state, res)
 	local f = LrView.osFactory()
@@ -365,55 +460,163 @@ local function showDialog(context, catalog, state, res)
 				fill_horizontal = 1,
 				spacing = f:dialog_spacing(),
 			}
-			local buttonTitle
-			if #toFix == 1 then
-				buttonTitle = LOC('$$$/CaptureTimeSync/SelectCamera=Select Photos of ^1', toFix[1].label)
-				state.selectGroup = toFix[1]
+
+			-- automatic or manual; manual by default when the result is uncertain
+			local autoOk = AutoApply.available()
+			if not state.modeChosen then
+				state.mode = autoOk and 'auto' or 'manual'
+				for _, g in ipairs(toFix) do
+					if OffsetCalc.confidence(g.result) == 'low' then state.mode = 'manual' end
+				end
+			end
+			props.mode = state.mode
+			props:addObserver('mode', function(_, _, value)
+				state.mode = value
+				state.modeChosen = true
+			end)
+
+			state.autoJobs = {}
+			for _, g in ipairs(toFix) do
+				state.autoJobs[#state.autoJobs + 1] = { label = g.label, items = g.items, offset = g.result.offset }
+			end
+
+			local autoTab
+			if autoOk then
+				autoTab = autoView(f, catalog, toFix, function() closeWith('apply') end)
 			else
-				-- several cameras: choose which one to select first
-				buttonTitle = LOC '$$$/CaptureTimeSync/SelectButton=Select Photos'
-				local items = {}
-				for i, g in ipairs(toFix) do items[#items + 1] = { title = g.label, value = i } end
-				props.fixIndex = 1
-				state.selectGroup = toFix[1]
-				props:addObserver('fixIndex', function(_, _, value) state.selectGroup = toFix[value] end)
-				correct[#correct + 1] = f:row {
-					spacing = f:control_spacing(),
-					f:static_text { title = LOC '$$$/CaptureTimeSync/FixWhich=Several cameras need a correction - one after the other. Camera:' },
-					f:popup_menu { items = items, value = bind 'fixIndex' },
-				}
+				autoTab = para(f, LOC '$$$/CaptureTimeSync/AutoUnavailable=The automatic mode needs macOS (Perl) and the bundled ExifTool.')
+			end
+
+			local manual = { spacing = f:dialog_spacing(), fill_horizontal = 1 }
+			local function onSelect(g)
+				state.selectGroup = g
+				closeWith('select')
 			end
 			for i, g in ipairs(toFix) do
-				if i > 1 then correct[#correct + 1] = f:separator { fill_horizontal = 1 } end
-				correct[#correct + 1] = correctionView(f, g, buttonTitle)
+				if i > 1 then manual[#manual + 1] = f:separator { fill_horizontal = 1 } end
+				manual[#manual + 1] = correctionView(f, g, onSelect)
 			end
+
+			-- tabs switch the content natively; hidden views would keep their space
+			-- and overlapping views were not hidden reliably
+			correct[#correct + 1] = f:tab_view {
+				value = bind 'mode',
+				fill_horizontal = 1,
+				f:tab_view_item {
+					identifier = 'auto',
+					title = LOC '$$$/CaptureTimeSync/ModeAuto=Automatic',
+					autoTab,
+				},
+				f:tab_view_item {
+					identifier = 'manual',
+					title = LOC '$$$/CaptureTimeSync/ModeManual=Manual',
+					f:column(manual),
+				},
+			}
 			content[#content + 1] = f:group_box(correct)
-			state.buttonTitle = buttonTitle
 		end
 	end
 	content.bind_to_object = props
 
-	local actionVerb, cancelVerb
-	if #toFix > 0 then
-		actionVerb = state.buttonTitle
-		cancelVerb = LOC '$$$/CaptureTimeSync/CloseButton=Close'
-	else
-		actionVerb = LOC '$$$/CaptureTimeSync/DoneButton=Done'
-		cancelVerb = '< exclude >'
-	end
+	local actionVerb = #toFix > 0 and LOC '$$$/CaptureTimeSync/CloseButton=Close'
+		or LOC '$$$/CaptureTimeSync/DoneButton=Done'
 
+	local last = lastCorrection(catalog)
 	local answer = LrDialogs.presentModalDialog {
 		title = LOC '$$$/CaptureTimeSync/PluginName=Capture Time Sync',
 		contents = f:column(content),
 		actionVerb = actionVerb,
-		cancelVerb = cancelVerb,
+		cancelVerb = '< exclude >',
+		otherVerb = last and LOC('$$$/CaptureTimeSync/UndoLast=Undo Last Correction (^1)', describeCorrection(last)) or nil,
 	}
-	if answer == 'ok' and #toFix == 0 then answer = 'cancel' end
 	return answer
 end
 
 --------------------------------------------------------------------------------
 -- main
+
+-- run the automatic correction (or its undo) with a progress window and report the result
+local function runAutomatic(catalog, jobs, undo)
+	local count, names = 0, {}
+	for _, job in ipairs(jobs) do
+		count = count + #job.items
+		names[#names + 1] = string.format('%s %s', job.label, formatOffset(job.offset))
+	end
+	local title = undo
+		and LOC('$$$/CaptureTimeSync/UndoTitle=Undo the last correction of ^1 photos?', count)
+		or LOC('$$$/CaptureTimeSync/ConfirmTitle=Correct the capture time of ^1 photos?', count)
+	local confirm = LrDialogs.confirm(
+		title,
+		LOC('$$$/CaptureTimeSync/ConfirmText=^1. Lightroom saves the metadata of these photos to the files, the plug-in shifts the time there and Lightroom reads it back. Raw files themselves are not changed. Lightroom may ask "Read metadata from selected file?" - tick "Don\'t show again" and click Read, otherwise it asks for every photo.',
+			table.concat(names, ', ')),
+		undo and LOC '$$$/CaptureTimeSync/UndoButton=Undo' or LOC '$$$/CaptureTimeSync/ConfirmButton=Correct',
+		LOC '$$$/CaptureTimeSync/CancelButton=Cancel')
+	if confirm ~= 'ok' then return end
+
+	local summary
+	LrFunctionContext.callWithContext('CaptureTimeSync.apply', function(context)
+		local progress = LrDialogs.showModalProgressDialog {
+			title = LOC '$$$/CaptureTimeSync/PluginName=Capture Time Sync',
+			caption = LOC '$$$/CaptureTimeSync/AutoSaving=Saving metadata to the files...',
+			functionContext = context,
+		}
+		summary = AutoApply.run(catalog, jobs, progress)
+		progress:done()
+	end)
+	LrTasks.sleep(0.3) -- let the progress window close (see analyze)
+
+	-- remember what was corrected; after an undo forget what was shifted back
+	if undo then
+		local last = lastCorrection(catalog)
+		if last then
+			local undone = {}
+			for _, d in ipairs(summary.done) do undone[d.path] = true end
+			local remaining = {}
+			for _, job in ipairs(last.jobs) do
+				local paths = {}
+				for _, path in ipairs(job.paths) do
+					if not undone[path] then paths[#paths + 1] = path end
+				end
+				if #paths > 0 then remaining[#remaining + 1] = { label = job.label, offset = job.offset, paths = paths } end
+			end
+			prefs.lastCorrection = #remaining > 0 and { catalog = last.catalog, when = last.when, jobs = remaining } or nil
+		end
+	elseif #summary.done > 0 then
+		rememberCorrection(catalog, summary.done)
+	end
+
+	local reasons = {
+		virtualCopy = LOC '$$$/CaptureTimeSync/SkipVirtual=virtual copy',
+		video = LOC '$$$/CaptureTimeSync/SkipVideo=video',
+		missing = LOC '$$$/CaptureTimeSync/SkipMissing=file not found',
+		noTime = LOC '$$$/CaptureTimeSync/SkipNoTime=no capture time',
+		notSaved = LOC '$$$/CaptureTimeSync/SkipNotSaved=Lightroom did not save the metadata in time - nothing changed',
+		exiftool = LOC '$$$/CaptureTimeSync/SkipExifTool=ExifTool error',
+		notApplied = LOC '$$$/CaptureTimeSync/SkipNotApplied=the catalog did not take over the new time',
+	}
+	local lines = {}
+	for i, s in ipairs(summary.skipped) do
+		if i > 10 then
+			lines[#lines + 1] = LOC('$$$/CaptureTimeSync/SkipMore=... and ^1 more', #summary.skipped - 10)
+			break
+		end
+		lines[#lines + 1] = string.format('%s: %s%s', s.name, reasons[s.reason] or s.reason, s.detail and ('\n   ' .. s.detail) or '')
+	end
+
+	local message
+	if summary.canceled then
+		message = LOC '$$$/CaptureTimeSync/AutoCanceled=Canceled. The capture times were not changed.'
+	else
+		message = undo
+			and LOC('$$$/CaptureTimeSync/UndoDone=^1 of ^2 photos shifted back.', summary.corrected, count)
+			or LOC('$$$/CaptureTimeSync/AutoDone=^1 of ^2 photos corrected.', summary.corrected, count)
+	end
+	local info = ''
+	if #summary.skipped > 0 and not summary.canceled then
+		info = LOC('$$$/CaptureTimeSync/AutoSkipped=Not corrected (^1):', #summary.skipped) .. '\n' .. table.concat(lines, '\n')
+	end
+	LrDialogs.message(message, info, (#summary.skipped > 0 or summary.canceled) and 'warning' or 'info')
+end
 
 LrFunctionContext.postAsyncTaskWithContext('CaptureTimeSync', function(context)
 	LrDialogs.attachErrorDialogToFunctionContext(context)
@@ -421,9 +624,9 @@ LrFunctionContext.postAsyncTaskWithContext('CaptureTimeSync', function(context)
 	local catalog = LrApplication.activeCatalog()
 	local state = { source = 'active', folder = nil, folderPath = '' }
 
+	local answer
 	while true do
 		local res = analyze(catalog, state)
-		local answer
 		LrFunctionContext.callWithContext('CaptureTimeSync.dialog', function(dialogContext)
 			answer = showDialog(dialogContext, catalog, state, res)
 		end)
@@ -447,7 +650,20 @@ LrFunctionContext.postAsyncTaskWithContext('CaptureTimeSync', function(context)
 						'warning')
 				end
 			end
-		elseif answer == 'ok' then
+		elseif answer == 'apply' then
+			-- correct, then show the new result
+			runAutomatic(catalog, state.autoJobs)
+		elseif answer == 'other' then
+			local last = lastCorrection(catalog)
+			if last then
+				local jobs = undoJobs(catalog, last)
+				if #jobs > 0 then
+					runAutomatic(catalog, jobs, true)
+				else
+					prefs.lastCorrection = nil
+				end
+			end
+		elseif answer == 'select' then
 			local g = state.selectGroup
 			if g then
 				if state.source == 'folder' and state.folder then

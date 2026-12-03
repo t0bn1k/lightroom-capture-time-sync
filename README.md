@@ -22,7 +22,21 @@ The result is usually accurate to about a second. The plug-in then shows **check
 | Mode | Status | What it does |
 |---|---|---|
 | **Manual** | available | Calculates the offset and tells you exactly which value to enter in Lightroom's *Edit Capture Time* dialog. It can select all photos of the camera to correct. Changes nothing by itself. |
-| **Automatic** | planned | Applies the offset directly (via ExifTool, because the Lightroom SDK cannot write capture times). |
+| **Automatic** | available (macOS) | Applies the offset itself, using the bundled ExifTool (the Lightroom SDK cannot write capture times). See below. |
+
+### How the automatic mode changes your files
+
+1. Lightroom saves the metadata of the photos to the files (*Save Metadata to File*). For raw files that is the XMP sidecar file; for JPEG, DNG, HEIC and TIFF the file itself.
+2. ExifTool shifts the date tags there (`DateTimeOriginal`, `DateCreated`, `CreateDate`). Time zone and sub-seconds are kept. **Raw files themselves are never changed.**
+3. Lightroom reads the metadata back (*Read Metadata from File*).
+
+Every step is checked: a photo is only touched by step 3 once Lightroom has really written its file, and it only counts as corrected when the catalog shows the new time. Photos that fail are listed by name.
+
+**Undo:** the plug-in remembers the last automatic correction. As long as it exists, the window offers **Undo Last Correction**, which shifts the same photos back the same way.
+
+Lightroom asks *Read metadata from selected file?* for every photo - tick *Don't show again* once.
+
+Side effect: every corrected raw photo gets an XMP sidecar file. Back up the catalog before the first run.
 
 ## Installation
 
@@ -56,7 +70,10 @@ To add a language, copy `TranslatedStrings_de.txt` to `TranslatedStrings_<code>.
 ```
 CaptureTimeSync.lrplugin/
   Info.lua                  plug-in manifest
-  SyncDialog.lua            the window (manual mode)
+  SyncDialog.lua            the window
+  AutoApply.lua             automatic mode: save, shift, read back
+  ExifArgs.lua              ExifTool arguments (pure Lua)
+  exiftool/                 bundled ExifTool (Phil Harvey, Perl)
   Analysis.lua              reads capture times, groups photos by camera
   OffsetCalc.lua            the algorithm (pure Lua, no Lightroom dependencies)
   TranslatedStrings_de.txt  German UI strings
@@ -73,3 +90,5 @@ lua test/offset_test.lua
 ## License
 
 [MIT](LICENSE)
+
+Bundled: [ExifTool](https://exiftool.org) by Phil Harvey, free software under the same terms as Perl itself (Perl Artistic License or GPL), see `CaptureTimeSync.lrplugin/exiftool/README`.

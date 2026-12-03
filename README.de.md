@@ -22,7 +22,21 @@ Das Ergebnis stimmt meist auf etwa eine Sekunde genau. Danach zeigt das Zusatzmo
 | Modus | Stand | Was er macht |
 |---|---|---|
 | **Manuell** | verfügbar | Berechnet den Versatz und sagt dir genau, welchen Wert du in Lightroom unter *Aufnahmezeit bearbeiten* einträgst. Kann alle Bilder der zu korrigierenden Kamera auswählen. Ändert selbst nichts. |
-| **Automatisch** | geplant | Wendet den Versatz direkt an (über ExifTool, weil die Lightroom-SDK keine Aufnahmezeiten schreiben kann). |
+| **Automatisch** | verfügbar (macOS) | Wendet den Versatz selbst an, mit dem mitgelieferten ExifTool (die Lightroom-SDK kann keine Aufnahmezeiten schreiben). Siehe unten. |
+
+### Wie der automatische Modus deine Dateien ändert
+
+1. Lightroom speichert die Metadaten der Bilder in die Dateien (*Metadaten in Datei speichern*). Bei RAW-Dateien ist das die XMP-Begleitdatei, bei JPEG, DNG, HEIC und TIFF die Datei selbst.
+2. ExifTool verschiebt dort die Datumsfelder (`DateTimeOriginal`, `DateCreated`, `CreateDate`). Zeitzone und Sekundenbruchteile bleiben erhalten. **Die RAW-Dateien selbst werden nie verändert.**
+3. Lightroom liest die Metadaten wieder ein (*Metadaten aus Datei lesen*).
+
+Jeder Schritt wird geprüft: Ein Bild wird erst eingelesen, wenn Lightroom seine Datei wirklich geschrieben hat, und es gilt erst als korrigiert, wenn der Katalog die neue Zeit zeigt. Bilder, bei denen etwas schiefgeht, werden mit Namen aufgelistet.
+
+**Rückgängig:** Das Plugin merkt sich die letzte automatische Korrektur. Solange es sie gibt, bietet das Fenster **Letzte Korrektur rückgängig machen** an – dieselben Bilder werden auf demselben Weg zurückverschoben.
+
+Lightroom fragt bei jedem Bild *Metadaten aus ausgewählter Datei lesen?* – einmal *Nicht erneut anzeigen* ankreuzen.
+
+Nebenwirkung: Jedes korrigierte RAW-Bild bekommt eine XMP-Begleitdatei. Vor dem ersten Lauf den Katalog sichern.
 
 ## Installation
 
@@ -54,3 +68,5 @@ Für eine weitere Sprache `TranslatedStrings_de.txt` nach `TranslatedStrings_<K�
 ## Lizenz
 
 [MIT](LICENSE)
+
+Mitgeliefert: [ExifTool](https://exiftool.org) von Phil Harvey, freie Software unter denselben Bedingungen wie Perl (Perl Artistic License oder GPL), siehe `CaptureTimeSync.lrplugin/exiftool/README`.

@@ -5,6 +5,7 @@ Works with Lua 5.1 - 5.4 (and LuaJIT).
 ]]
 package.path = './CaptureTimeSync.lrplugin/?.lua;' .. package.path
 local OffsetCalc = require 'OffsetCalc'
+local ExifArgs = require 'ExifArgs'
 
 local failures = 0
 local function check(name, cond, msg)
@@ -106,6 +107,29 @@ do
 	check('confidence not found', OffsetCalc.confidence({ found = false }) == nil)
 	local a, b = singleShooter(60, 200)
 	check('confidence synthetic shoot', OffsetCalc.confidence(OffsetCalc.estimate(a, b)) == 'high')
+end
+
+-- 7) ExifTool arguments
+do
+	local op, v = ExifArgs.shift(60)
+	check('shift +60 s', op == '+=' and v == '0:01:00', op .. v)
+	op, v = ExifArgs.shift(-3725)
+	check('shift -3725 s', op == '-=' and v == '1:02:05', op .. v)
+	op, v = ExifArgs.shift(0.4)
+	check('shift rounds', op == '+=' and v == '0:00:00', op .. v)
+	check('sidecar path', ExifArgs.sidecarPath('/a/b.c/TN4_3579.NEF') == '/a/b.c/TN4_3579.xmp')
+	check('sidecar path no ext', ExifArgs.sidecarPath('/a/b.c/file') == '/a/b.c/file.xmp')
+
+	local lines = ExifArgs.build({ '/x/TN4_1.xmp' }, { '/x/IMG_2.JPG' }, 60)
+	local text = table.concat(lines, '|')
+	check('args sidecar', text:find('-overwrite_original|-XMP-exif:DateTimeOriginal+=0:01:00|', 1, true) ~= nil, text)
+	check('args sidecar has no EXIF', not text:sub(1, text.find(text, '-execute', 1, true)):find('-EXIF:', 1, true))
+	check('args embedded', text:find('-EXIF:DateTimeOriginal+=0:01:00', 1, true) ~= nil)
+	check('args files', text:find('|/x/TN4_1.xmp|-execute|', 1, true) ~= nil and text:find('|/x/IMG_2.JPG|-execute', 1, true) ~= nil)
+	check('args empty list skipped', #ExifArgs.build({}, { '/x/a.jpg' }, -5) == 8)
+
+	local failed = ExifArgs.failedFiles('    1 image files updated\nError: File not found - /x/TN4_9.xmp\n')
+	check('failed files', failed['/x/TN4_9.xmp'] ~= nil)
 end
 
 print(failures == 0 and '\nAll tests passed.' or ('\n' .. failures .. ' test(s) failed.'))

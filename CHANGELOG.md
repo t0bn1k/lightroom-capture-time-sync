@@ -4,6 +4,20 @@ All notable changes. Versions follow [semantic versioning](https://semver.org).
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-03
+
+### Fixed
+- Plug-in Manager: the update status stayed empty, and "Install Update" was
+  cut off. The status now has its own line, the buttons are below.
+- No empty line before the last point under "Correct".
+
+### Added
+- `tools/demo_shoot.py`: a generated demo shoot (two made-up cameras, one
+  clock 1 min behind) to try the plug-in without your own photos.
+
+### Changed
+- README: screenshot, installation and usage first.
+
 ## [0.5.0] - 2026-12-03
 
 First public release. The repository is now github.com/t0bn1k/lightroom-capture-time-sync.

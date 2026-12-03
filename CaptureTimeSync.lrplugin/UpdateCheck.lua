@@ -12,6 +12,7 @@ local UpdateCheck = {}
 
 UpdateCheck.REPO = 't0bn1k/lightroom-capture-time-sync'
 UpdateCheck.API = 'https://api.github.com/repos/' .. UpdateCheck.REPO .. '/releases/latest'
+UpdateCheck.RELEASES = 'https://github.com/' .. UpdateCheck.REPO .. '/releases'
 
 --- "v0.5.0", "0.5", "0.5.0-beta" -> { 0, 5, 0 }; nil if there is no number
 function UpdateCheck.parseVersion(text)

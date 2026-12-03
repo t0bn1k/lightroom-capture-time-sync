@@ -54,6 +54,7 @@ end
 local function checkForUpdate(props)
 	props.CTS_release = nil
 	props.CTS_canInstall = false
+	props.CTS_page = UpdateCheck.RELEASES
 	props.CTS_status = LOC '$$$/CaptureTimeSync/UpdChecking=Checking for updates...'
 	LrTasks.startAsyncTask(function()
 		local installed = installedVersion()
@@ -63,6 +64,8 @@ local function checkForUpdate(props)
 		}, 15)
 		local status = ok and headers and headers.status
 		local release = ok and status == 200 and UpdateCheck.parseRelease(body) or nil
+		-- "What's New" shows the latest release's notes, also when up to date
+		if release and release.page then props.CTS_page = release.page end
 		if not ok or not body then
 			props.CTS_status = LOC '$$$/CaptureTimeSync/UpdOffline=No connection to GitHub. Try again later.'
 		elseif status == 404 then
@@ -149,10 +152,8 @@ local function updateSection(f, props)
 			},
 			f:push_button {
 				title = LOC '$$$/CaptureTimeSync/UpdPage=What\'s New',
-				enabled = bind { key = 'CTS_release', transform = function(v) return v ~= nil end },
 				action = function()
-					local release = props.CTS_release
-					if release and release.page then LrHttp.openUrlInBrowser(release.page) end
+					LrHttp.openUrlInBrowser(props.CTS_page or UpdateCheck.RELEASES)
 				end,
 			},
 			f:push_button {

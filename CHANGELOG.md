@@ -4,6 +4,8 @@ All notable changes. Versions follow [semantic versioning](https://semver.org).
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-03
+
 ### Added
 - The window shows the plug-in's version at the bottom right.
 

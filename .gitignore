@@ -2,3 +2,6 @@
 Thumbs.db
 *.zip
 dist/
+
+# private project notes, kept locally only
+docs/ERKENNTNISSE.md

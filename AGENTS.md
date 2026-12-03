@@ -1,6 +1,6 @@
 # Capture Time Sync – Hinweise für Agenten
 
-Lightroom-Classic-Plugin (Lua 5.1). Projektwissen und Fallstricke: `docs/ERKENNTNISSE.md`.
+Lightroom-Classic-Plugin (Lua 5.1). Projektwissen und Fallstricke stehen in `docs/ERKENNTNISSE.md` – nur lokal, nicht im Repository (siehe `.gitignore`).
 
 ## Tests
 
@@ -26,7 +26,7 @@ Die Oberfläche selbst lässt sich nur in Lightroom prüfen. Nach Änderungen an
    - `CaptureTimeSync.lrplugin/Info.lua`: `VERSION = { major, minor, revision }`
    - `CHANGELOG.md`: Abschnitt `## [Unreleased]` in `## [X.Y.Z] - JJJJ-MM-TT`
      umbenennen, darüber einen leeren `## [Unreleased]` anlegen.
-   - `docs/ERKENNTNISSE.md`: Stand oben und Zeile in der Tabelle „Projektstand“.
+   - `docs/ERKENNTNISSE.md` (lokal, falls vorhanden): Stand oben und Zeile in der Tabelle „Projektstand“.
 3. Zweig `release/X.Y.Z`, Commit `X.Y.Z: <Kurzbeschreibung>`, Pull Request
    nach `main`. Gemergt wird vom Nutzer.
 4. Nach dem Merge auf `main`: `git tag vX.Y.Z && git push origin vX.Y.Z`.

@@ -14,7 +14,9 @@ local OffsetCalc = require 'OffsetCalc'
 
 local Analysis = {}
 
-Analysis.SEARCH_RANGE = 15 * 60 -- seconds (+/-)
+-- seconds (+/-): wide enough for a camera set to the wrong time zone or
+-- daylight saving time, not just a drifting clock
+Analysis.SEARCH_RANGE = 14 * 3600
 
 -- file name prefix, e.g. "TN4" from "TN4_3579.NEF"
 local function filePrefix(name)

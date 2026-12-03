@@ -44,15 +44,114 @@ function OffsetCalc.countNear(ref, other, offset, window)
 end
 
 --[[
+How the search works: a shot `x` of the other camera, shifted by `v`, clashes
+with a shot `r` of the reference camera when |x + v - r| <= window, that is
+when the difference d = r - x lies within `window` of v. So the conflict-free
+offsets are exactly the gaps between all differences d that are wider than
+2 * window. Collecting the differences once is much cheaper than trying every
+offset, which is what makes a search over many hours possible.
+]]
+
+local BIN = 0.5 -- seconds; below the narrowest gap that counts (2 * 0.5 s)
+local GRID = 30 -- seconds between the points of the rough interleave estimate
+local SAMPLE = 200 -- photos used for the rough interleave estimate
+local MIN_WIDTH = 0.5 -- seconds; narrower conflict-free ranges are chance, not a fit
+
+-- The differences ref - other within +/-limit, as a sorted list of
+-- { lo, hi }: smallest and largest difference of each occupied BIN.
+-- Gaps inside one bin are narrower than any gap that counts.
+local function differenceBins(ref, other, limit, yield)
+	local lo, hi = {}, {}
+	local kmin, kmax = math.huge, -math.huge
+	for i = 1, #other do
+		if yield and i % 50 == 0 then yield() end
+		local x = other[i]
+		local j = lowerBound(ref, x - limit)
+		while j <= #ref and ref[j] <= x + limit do
+			local d = ref[j] - x
+			local k = math.floor(d / BIN)
+			local l = lo[k]
+			if not l then
+				lo[k], hi[k] = d, d
+				if k < kmin then kmin = k end
+				if k > kmax then kmax = k end
+			elseif d < l then
+				lo[k] = d
+			elseif d > hi[k] then
+				hi[k] = d
+			end
+			j = j + 1
+		end
+	end
+	local bins = {}
+	for k = kmin, kmax do
+		if lo[k] then bins[#bins + 1] = { lo[k], hi[k] } end
+	end
+	return bins
+end
+
+-- Conflict-free offset ranges for `window`, within +/-range (open intervals),
+-- at least MIN_WIDTH wide.
+local function freeRanges(bins, window, range)
+	local ranges = {}
+	local function add(a, b)
+		a, b = math.max(a, -range), math.min(b, range)
+		if b - a >= MIN_WIDTH then ranges[#ranges + 1] = { from = a, to = b } end
+	end
+	local prev = -math.huge
+	for _, b in ipairs(bins) do
+		add(prev + window, b[1] - window)
+		prev = b[2]
+	end
+	add(prev + window, math.huge)
+	return ranges
+end
+
+-- Rough upper bound of the interleave share at any offset, from a sample of
+-- the other camera on a GRID: a shot near a reference shot at offset v is
+-- within nearWindow + GRID of both grid points around v. Exact for the
+-- sample; for all photos it is an estimate, so the caller allows some slack.
+-- Only used to skip ranges that cannot interleave enough, the share itself
+-- is counted exactly.
+local function nearBound(ref, other, range, nearWindow, yield)
+	local sample = other
+	if #other > SAMPLE then
+		sample = {}
+		for i = 1, SAMPLE do sample[i] = other[math.floor((i - 0.5) * #other / SAMPLE) + 1] end
+	end
+	local reach = nearWindow + GRID
+	local counts, stamp = {}, {}
+	for i, x in ipairs(sample) do
+		if yield and i % 20 == 0 then yield() end
+		local j = lowerBound(ref, x - range - reach - GRID)
+		while j <= #ref and ref[j] <= x + range + reach + GRID do
+			local d = ref[j] - x
+			for k = math.ceil((d - reach) / GRID), math.floor((d + reach) / GRID) do
+				if stamp[k] ~= i then
+					stamp[k] = i
+					counts[k] = (counts[k] or 0) + 1
+				end
+			end
+			j = j + 1
+		end
+	end
+	return function(v)
+		local k = math.floor(v / GRID)
+		return math.min(counts[k] or 0, counts[k + 1] or 0) / #sample
+	end
+end
+
+--[[
 Estimate the offset of camera `otherTimes` relative to `refTimes`.
 Times are seconds on any common base.
 
 opts (all optional):
   range        search range in seconds (+/-), default 900
-  step         step size in seconds, default 0.5
   windows      list of minimum gaps to try, default {3, 2, 1, 0.5}
   nearWindow   seconds that count as "interleaved", default 30
   minNear      minimum share of interleaved shots, default 0.15
+  guessRange   range (+/-) for the best guess if nothing is conflict-free,
+               default min(range, 900)
   yield        optional function called regularly (e.g. LrTasks.yield)
 
 Returns a table:
@@ -71,10 +170,10 @@ Returns a table:
 function OffsetCalc.estimate(refTimes, otherTimes, opts)
 	opts = opts or {}
 	local range = opts.range or 900
-	local step = opts.step or 0.5
 	local windows = opts.windows or { 3, 2, 1, 0.5 }
 	local nearWindow = opts.nearWindow or 30
 	local minNear = opts.minNear or 0.15
+	local guessRange = opts.guessRange or math.min(range, 900)
 	local yield = opts.yield -- optional callback, e.g. LrTasks.yield, to keep the UI responsive
 
 	local ref = sortedCopy(refTimes)
@@ -83,42 +182,33 @@ function OffsetCalc.estimate(refTimes, otherTimes, opts)
 		return { found = false, reason = 'empty' }
 	end
 
-	local steps = math.floor(range / step)
+	local maxWindow = 0
+	for _, w in ipairs(windows) do maxWindow = math.max(maxWindow, w) end
+	local bins = differenceBins(ref, other, range + maxWindow + BIN, yield)
+	local bound = nearBound(ref, other, range, nearWindow, yield)
 
 	for _, window in ipairs(windows) do
-		-- collect conflict-free ranges
-		local ranges, current = {}, nil
-		for s = -steps, steps do
-			local v = s * step
-			if yield and s % 100 == 0 then yield() end
-			if OffsetCalc.countNear(ref, other, v, window) == 0 then
-				if current then current.to = v else current = { from = v, to = v } end
-			elseif current then
-				ranges[#ranges + 1] = current
-				current = nil
-			end
-		end
-		if current then ranges[#ranges + 1] = current end
-
-		-- rate ranges by how closely the cameras interleave
-		local candidates = {}
-		for _, r in ipairs(ranges) do
+		-- conflict-free ranges where the cameras interleave closely enough
+		local candidates, counted = {}, 0
+		for i, r in ipairs(freeRanges(bins, window, range)) do
+			if yield and i % 200 == 0 then yield() end
 			r.center = (r.from + r.to) / 2
-			r.near = OffsetCalc.countNear(ref, other, r.center, nearWindow) / #other
-			if r.near >= minNear then candidates[#candidates + 1] = r end
+			-- the correction shifts by whole seconds, so the range must hold
+			-- a whole second: the one closest to its center
+			local first, last = math.floor(r.from) + 1, math.ceil(r.to) - 1
+			r.offset = math.max(first, math.min(last, math.floor(r.center + 0.5)))
+			-- the sample may miss a few photos, hence some slack
+			if first <= last and bound(r.offset) >= minNear * 0.8 then
+				r.near = OffsetCalc.countNear(ref, other, r.offset, nearWindow) / #other
+				if r.near >= minNear then candidates[#candidates + 1] = r end
+				counted = counted + 1
+				if yield and counted % 10 == 0 then yield() end
+			end
 		end
 
 		if #candidates > 0 then
 			table.sort(candidates, function(a, b) return a.near > b.near end)
 			local best = candidates[1]
-			-- refine the edges of the best range with a finer step
-			local fine = step / 5
-			local function free(v) return OffsetCalc.countNear(ref, other, v, window) == 0 end
-			local f = best.from
-			while free(f - fine) and f - fine > best.from - step do f = f - fine end
-			local t = best.to
-			while free(t + fine) and t + fine < best.to + step do t = t + fine end
-			best.from, best.to, best.center = f, t, (f + t) / 2
 			local alternatives = {}
 			for i = 2, #candidates do
 				if candidates[i].near >= best.near * 0.8 then
@@ -127,7 +217,7 @@ function OffsetCalc.estimate(refTimes, otherTimes, opts)
 			end
 			return {
 				found = true,
-				offset = math.floor(best.center + 0.5),
+				offset = best.offset,
 				from = best.from,
 				to = best.to,
 				window = window,
@@ -139,6 +229,8 @@ function OffsetCalc.estimate(refTimes, otherTimes, opts)
 	end
 
 	-- nothing conflict-free: probably two photographers shooting simultaneously
+	local step = 0.5
+	local steps = math.floor(guessRange / step)
 	local minConflicts, bestOffset = math.huge, 0
 	for s = -steps, steps do
 		local v = s * step
@@ -152,6 +244,17 @@ function OffsetCalc.estimate(refTimes, otherTimes, opts)
 		bestOffset = bestOffset,
 		minConflicts = minConflicts,
 	}
+end
+
+--- If an offset is close to whole or half hours (at least half an hour),
+--- the camera's time zone or daylight saving time is probably set wrong.
+--- Returns that part in seconds (e.g. 3600), or nil.
+function OffsetCalc.timeZonePart(offset, tolerance)
+	tolerance = tolerance or 300
+	local half = 1800
+	local tz = math.floor(offset / half + 0.5) * half
+	if tz ~= 0 and math.abs(offset - tz) <= tolerance then return tz end
+	return nil
 end
 
 --[[

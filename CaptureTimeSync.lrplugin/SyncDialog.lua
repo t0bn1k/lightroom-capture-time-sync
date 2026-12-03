@@ -241,7 +241,7 @@ local function confidenceWords(r)
 			string.format('%g', r.window))
 	elseif reason == 'ambiguous' then
 		local alts = {}
-		for _, a in ipairs(r.alternatives) do alts[#alts + 1] = formatOffset(a.center) end
+		for _, a in ipairs(r.alternatives) do alts[#alts + 1] = formatOffset(a.offset) end
 		why = LOC('$$$/CaptureTimeSync/ConfAmbiguous=^1 would fit almost as well. Please check the photos below carefully.',
 			table.concat(alts, ', '))
 	elseif reason == 'tinyGap' then
@@ -360,10 +360,15 @@ local function cameraView(f, ref, g)
 
 	if r.found then
 		if why then add(para(f, why)) end
+		local tz = status == 'fix' and OffsetCalc.timeZonePart(r.offset)
+		if tz then
+			add(para(f, LOC('$$$/CaptureTimeSync/TimeZoneHint=That is almost exactly ^1 - probably the time zone or daylight saving time is set wrong in the camera.',
+				formatDuration(tz))))
+		end
 	else
 		if r.reason == 'simultaneous' then
-			add(para(f, LOC('$$$/CaptureTimeSync/NotFound=No conflict-free offset within ± ^1 min. Probably two people were shooting at the same time - the method needs one person alternating between cameras.',
-				tostring(Analysis.SEARCH_RANGE / 60))))
+			add(para(f, LOC('$$$/CaptureTimeSync/NotFoundHours=No conflict-free offset within ± ^1 h. Probably two people were shooting at the same time - the method needs one person alternating between cameras.',
+				tostring(Analysis.SEARCH_RANGE / 3600))))
 			add(para(f, LOC('$$$/CaptureTimeSync/BestGuess=Best guess (uncertain): ^1', formatOffset(r.bestOffset)),
 				{ font = '<system/small>' }))
 		else

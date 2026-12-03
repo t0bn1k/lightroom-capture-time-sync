@@ -23,6 +23,7 @@ local LrBinding = import 'LrBinding'
 local LrColor = import 'LrColor'
 local LrDate = import 'LrDate'
 local LrDialogs = import 'LrDialogs'
+local LrFileUtils = import 'LrFileUtils'
 local LrFunctionContext = import 'LrFunctionContext'
 local LrTasks = import 'LrTasks'
 local LrPathUtils = import 'LrPathUtils'
@@ -32,6 +33,7 @@ local LrView = import 'LrView'
 local Analysis = require 'Analysis'
 local OffsetCalc = require 'OffsetCalc'
 local AutoApply = require 'AutoApply'
+local UpdateCheck = require 'UpdateCheck'
 
 local MAX_CAMERAS = 3 -- cameras shown besides the reference
 local THUMB = 110
@@ -74,6 +76,13 @@ end
 
 --------------------------------------------------------------------------------
 -- photo sources
+
+-- the plug-in's version as text, e.g. "0.6.0", from Info.lua
+local function pluginVersion()
+	local text = LrFileUtils.readFile(LrPathUtils.child(_PLUGIN.path, 'Info.lua'))
+	local v = UpdateCheck.versionOfInfo(text)
+	return v and UpdateCheck.format(v) or '?'
+end
 
 local function photosOfActiveSources(catalog, subfolders)
 	local seen, photos = {}, {}
@@ -246,6 +255,15 @@ local function confidenceWords(r)
 			table.concat(alts, ', '))
 	elseif reason == 'tinyGap' then
 		why = LOC '$$$/CaptureTimeSync/ConfTinyGap=Photos of both cameras come within 1 s of each other. Please check the photos below carefully.'
+	elseif reason == 'smallShoot' and level == 'low' then
+		why = LOC('$$$/CaptureTimeSync/ConfFewChangesLow=The camera changes only ^1 times - too few to tell the offset apart from others by chance. Please check the photos below carefully.',
+			tostring(r.switches))
+	elseif reason == 'smallShoot' then
+		why = LOC('$$$/CaptureTimeSync/ConfFewChanges=The camera changes only ^1 times. Please check the photos below.',
+			tostring(r.switches))
+	elseif reason == 'rival' then
+		why = LOC('$$$/CaptureTimeSync/ConfRival=^1 would also fit, though less well. Please check the photos below.',
+			formatOffset(r.runnerUp.offset))
 	end
 	return word, why, level
 end
@@ -275,17 +293,6 @@ local function cameraChips(f, g, affected, confidence)
 		or LOC('$$$/CaptureTimeSync/ChipPhotos=^1 photos', #g.items))
 	if confidence then
 		facts[#facts + 1] = chip(f, 'conf-' .. confidence.level, confidence.text, confidence.tooltip)
-		-- hover is slow: the same explanation on click
-		facts[#facts + 1] = f:push_button {
-			title = 'ⓘ',
-			size = 'mini',
-			tooltip = confidence.tooltip,
-			action = function()
-				LrTasks.startAsyncTask(function()
-					LrDialogs.message(confidence.text, confidence.tooltip, 'info')
-				end)
-			end,
-		}
 	end
 	return f:row {
 		fill_horizontal = 0,
@@ -344,11 +351,11 @@ local function cameraView(f, ref, g)
 	if r.found then word, why, level = confidenceWords(r) end
 	local meaning
 	if level == 'high' then
-		meaning = LOC('$$$/CaptureTimeSync/MeanHigh=High: only this one offset fits. No photo of one camera comes closer than ^1 s to a photo of the other, and the cameras alternate often. You can correct without worry.', num1(r.window))
+		meaning = LOC('$$$/CaptureTimeSync/MeanHigh2=High: only this one offset fits. No photo of one camera comes closer than ^1 s to a photo of the other, and the camera changes ^2 times.', num1(r.window), tostring(r.switches))
 	elseif level == 'medium' then
 		meaning = LOC '$$$/CaptureTimeSync/MeanMedium=Medium: the offset fits, but less clearly. Look at the check photos before correcting.'
 	else
-		meaning = LOC '$$$/CaptureTimeSync/MeanLow=Low: other offsets fit almost as well. Check the photos carefully before correcting.'
+		meaning = LOC '$$$/CaptureTimeSync/MeanLow=Low: the offset is uncertain. Check the photos carefully before correcting.'
 	end
 	add(cameraChips(f, g, status == 'fix', r.found and {
 		level = level,
@@ -359,6 +366,8 @@ local function cameraView(f, ref, g)
 	}))
 
 	if r.found then
+		-- below 'high' the reason, right below the chips; the explanation of
+		-- the level and its numbers are in the chip's tooltip
 		if why then add(para(f, why)) end
 		local tz = status == 'fix' and OffsetCalc.timeZonePart(r.offset)
 		if tz then
@@ -676,6 +685,14 @@ local function showDialog(context, catalog, state, res)
 			},
 		},
 	})
+	-- footer: which version is running
+	content[#content + 1] = f:static_text {
+		title = LOC('$$$/CaptureTimeSync/Footer=Capture Time Sync ^1', pluginVersion()),
+		font = '<system/small>',
+		text_color = LrColor(0.55, 0.55, 0.55),
+		fill_horizontal = 1,
+		alignment = 'right',
+	}
 	content.bind_to_object = props
 
 	-- main button: correct when that is possible; Close is always there

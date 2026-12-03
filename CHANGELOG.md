@@ -4,6 +4,19 @@ All notable changes. Versions follow [semantic versioning](https://semver.org).
 
 ## [Unreleased]
 
+### Added
+- The window shows the plug-in's version at the bottom right.
+
+### Changed
+- Confidence "high" is stricter: it now also needs the camera to change at
+  least 40 times, and no other offset may fit nearly as well. In small shoots,
+  searched over ±14 hours, a wrong offset could be rated "high" before; with
+  fewer than 20 changes the confidence is now "low".
+- The ⓘ button next to the confidence is gone; the explanation remains in the
+  tooltip. For "medium" and "low" the reason is shown right below, as before.
+- `tools/demo_shoot.py` takes the clock error of CAM2 as an optional second
+  argument, e.g. `3673` for a wrong time zone.
+
 ## [0.6.0] - 2026-12-03
 
 ### Added

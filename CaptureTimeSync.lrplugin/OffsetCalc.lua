@@ -141,6 +141,23 @@ local function nearBound(ref, other, range, nearWindow, yield)
 	end
 end
 
+-- how often the camera changes in the merged sequence of both (sorted) lists
+-- when `other` is shifted by `offset`
+local function switchCount(ref, other, offset)
+	local i, j, last, n = 1, 1, nil, 0
+	while i <= #ref or j <= #other do
+		local cam
+		if j > #other or (i <= #ref and ref[i] <= other[j] + offset) then
+			cam, i = 1, i + 1
+		else
+			cam, j = 2, j + 1
+		end
+		if last and cam ~= last then n = n + 1 end
+		last = cam
+	end
+	return n
+end
+
 --[[
 Estimate the offset of camera `otherTimes` relative to `refTimes`.
 Times are seconds on any common base.
@@ -161,7 +178,9 @@ Returns a table:
     window       minimum gap that was achieved
     nearShare    share of interleaved shots (0..1)
     ambiguous    true if other ranges fit almost as well
-    alternatives list of {from, to, center, near}
+    alternatives list of {from, to, center, offset, near}
+    runnerUp     the next best range (as in alternatives), or nil
+    switches     how often the camera changes in the corrected sequence
   found = false:
     reason       'empty' | 'simultaneous'
     bestOffset   offset with the fewest conflicts (low confidence)
@@ -224,6 +243,8 @@ function OffsetCalc.estimate(refTimes, otherTimes, opts)
 				nearShare = best.near,
 				ambiguous = #alternatives > 0,
 				alternatives = alternatives,
+				runnerUp = candidates[2],
+				switches = switchCount(ref, other, best.offset),
 			}
 		end
 	end
@@ -340,19 +361,34 @@ end
 --[[
 Confidence of a found offset, in words instead of numbers.
 Returns level, reason:
-  'high',   nil          one clear range, gap >= 2 s, cameras interleave often
-  'medium', 'fewSwitches' clear range, but the cameras rarely interleave
-  'medium', 'smallGap'   clear range, but photos of both cameras come close
-  'low',    'ambiguous'  other offsets fit almost as well
-  'low',    'tinyGap'    only conflict-free with a gap below 1 s
-  nil                    no offset found
+  'high',   nil           one clear range, gap >= 2 s, the camera changes
+                          at least 40 times, no other range comes close
+  'medium', 'smallShoot'  the camera changes only 20 to 39 times
+  'medium', 'smallGap'    photos of both cameras come within 2 s
+  'medium', 'fewSwitches' the cameras rarely interleave
+  'medium', 'rival'       another range fits not quite as well (>= 70 %)
+  'low',    'ambiguous'   other ranges fit almost as well (>= 80 %)
+  'low',    'tinyGap'     only conflict-free with a gap below 1 s
+  'low',    'smallShoot'  the camera changes fewer than 20 times
+  nil                     no offset found
+Thresholds from synthetic shoots searched over +/-14 h: with fewer than 20
+changes most results were wrong, with 40 and more and the runner-up below
+70 % none was.
 ]]
+OffsetCalc.SWITCHES_HIGH = 40
+OffsetCalc.SWITCHES_LOW = 20
+local RIVAL = 0.7
+
 function OffsetCalc.confidence(result)
 	if not result or not result.found then return nil end
+	local switches = result.switches or math.huge
 	if result.ambiguous then return 'low', 'ambiguous' end
 	if result.window < 1 then return 'low', 'tinyGap' end
+	if switches < OffsetCalc.SWITCHES_LOW then return 'low', 'smallShoot' end
 	if result.window < 2 then return 'medium', 'smallGap' end
 	if result.nearShare < 0.3 then return 'medium', 'fewSwitches' end
+	if switches < OffsetCalc.SWITCHES_HIGH then return 'medium', 'smallShoot' end
+	if result.runnerUp and result.runnerUp.near >= RIVAL * result.nearShare then return 'medium', 'rival' end
 	return 'high', nil
 end
 

@@ -150,7 +150,10 @@ end
 
 -- 6) confidence in words
 do
-	local function r(t) t.found = true; t.ambiguous = t.ambiguous or false; return t end
+	local function r(t)
+		t.found = true; t.ambiguous = t.ambiguous or false; t.switches = t.switches or 100
+		return t
+	end
 	local lvl = OffsetCalc.confidence(r { window = 3, nearShare = 0.49 })
 	check('confidence high', lvl == 'high')
 	local l2, why2 = OffsetCalc.confidence(r { window = 3, nearShare = 0.2 })
@@ -161,9 +164,41 @@ do
 	check('confidence ambiguous', l4 == 'low' and why4 == 'ambiguous')
 	local l5, why5 = OffsetCalc.confidence(r { window = 0.5, nearShare = 0.5 })
 	check('confidence tiny gap', l5 == 'low' and why5 == 'tinyGap')
+	local l6, why6 = OffsetCalc.confidence(r { window = 3, nearShare = 0.5, switches = 30 })
+	check('confidence small shoot medium', l6 == 'medium' and why6 == 'smallShoot')
+	local l7, why7 = OffsetCalc.confidence(r { window = 3, nearShare = 0.5, switches = 12 })
+	check('confidence small shoot low', l7 == 'low' and why7 == 'smallShoot')
+	local l8, why8 = OffsetCalc.confidence(r { window = 3, nearShare = 0.5, runnerUp = { near = 0.36 } })
+	check('confidence rival', l8 == 'medium' and why8 == 'rival')
+	check('confidence runner-up far behind', OffsetCalc.confidence(r { window = 3, nearShare = 0.5, runnerUp = { near = 0.3 } }) == 'high')
 	check('confidence not found', OffsetCalc.confidence({ found = false }) == nil)
 	local a, b = singleShooter(60, 200)
 	check('confidence synthetic shoot', OffsetCalc.confidence(OffsetCalc.estimate(a, b)) == 'high')
+end
+
+-- 6b) small shoots searched over +/-14 h: "high" must be right
+do
+	local wrongHigh, total = 0, 0
+	for _, bursts in ipairs { 20, 30, 40, 60, 80 } do
+		for _ = 1, 25 do
+			local trueOffset = math.floor((rnd() - 0.5) * 2 * 13 * 3600)
+			local a, b = singleShooter(trueOffset, bursts)
+			if #a > 0 and #b > 0 then
+				local r = OffsetCalc.estimate(a, b, { range = 14 * 3600 })
+				if OffsetCalc.confidence(r) == 'high' then
+					total = total + 1
+					if math.abs(r.offset + trueOffset) > 3 then wrongHigh = wrongHigh + 1 end
+				end
+			end
+		end
+	end
+	check('small shoots: high is right', wrongHigh == 0, wrongHigh .. ' of ' .. total .. ' wrong')
+end
+
+-- 6c) camera changes in the corrected sequence
+do
+	local r = OffsetCalc.estimate({ 0, 1, 20, 21, 40 }, { 10, 30, 31 }, { range = 3, minNear = 0, windows = { 3 } })
+	check('switch count', r.found and r.switches == 4, tostring(r.switches))
 end
 
 -- 7) ExifTool arguments

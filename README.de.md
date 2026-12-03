@@ -19,6 +19,8 @@ Den Versatz finden geht mit jedem Lightroom Classic. **Zum Korrigieren braucht e
 
 **Updates:** Der Bereich des Zusatzmoduls im Zusatzmodul-Manager zeigt an, ob es eine neue Version gibt. Unter macOS installiert **Update installieren** sie mit einem Klick, danach Lightroom neu starten.
 
+![Der Bereich des Zusatzmoduls im Zusatzmodul-Manager: was es tut, Update-Status, Pfad und Version](docs/images/plugin-manager.png)
+
 ## Benutzung
 
 1. **Bibliothek > Zusatzmoduloptionen > Kamerazeiten abgleichen …**

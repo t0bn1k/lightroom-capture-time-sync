@@ -4,6 +4,9 @@ All notable changes. Versions follow [semantic versioning](https://semver.org).
 
 ## [Unreleased]
 
+### Fixed
+- Plug-in Manager: **What's New** works also when the plug-in is up to date (opens the notes of the latest release, offline the list of releases).
+
 ## [0.5.1] - 2026-12-03
 
 ### Fixed

@@ -5,7 +5,10 @@ one photographer alternating between two bodies of a made-up "Demo Camera",
 photographing a landscape in which the sun moves with time. The clock of
 CAM2 is one minute behind.
 
-    python3 tools/demo_shoot.py <output folder>
+    python3 tools/demo_shoot.py <output folder> [clock error of CAM2 in s]
+
+The clock error defaults to -60 (CAM2 one minute behind); 3673, for
+example, sets CAM2 one hour and 73 s ahead, as with a wrong time zone.
 
 Needs Python 3 with Pillow (pip install pillow). The capture times, camera
 model and serial numbers are written with the ExifTool bundled with the
@@ -101,9 +104,12 @@ def shots():
 
 
 def main():
-    if len(sys.argv) != 2:
+    global CLOCK_ERROR
+    if len(sys.argv) not in (2, 3):
         sys.exit(__doc__)
     out = sys.argv[1]
+    if len(sys.argv) == 3:
+        CLOCK_ERROR = float(sys.argv[2])
     os.makedirs(out, exist_ok=True)
 
     args, counter = [], {'CAM1': 0, 'CAM2': 0}
@@ -131,8 +137,9 @@ def main():
     subprocess.run(['/usr/bin/perl', EXIFTOOL, '-@', argfile,
                     '-common_args', '-q', '-q', '-overwrite_original'], check=True)
     os.remove(argfile)
-    print('%d photos (CAM1 %d, CAM2 %d) in %s - CAM2 is 1 min behind'
-          % (sum(counter.values()), counter['CAM1'], counter['CAM2'], out))
+    print('%d photos (CAM1 %d, CAM2 %d) in %s - CAM2 is %g s %s'
+          % (sum(counter.values()), counter['CAM1'], counter['CAM2'], out,
+             abs(CLOCK_ERROR), 'behind' if CLOCK_ERROR < 0 else 'ahead'))
 
 
 if __name__ == '__main__':

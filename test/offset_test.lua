@@ -72,6 +72,63 @@ do
 		'found=' .. tostring(r.found))
 end
 
+-- 3b) wide search: a camera set to the wrong time zone or daylight saving time
+do
+	local WIDE = 14 * 3600
+	for _, trueOffset in ipairs { 3600 + 73, -3600 + 12, -7200 - 20, 9 * 3600 - 41, 60 } do
+		local a, b = singleShooter(trueOffset, 300)
+		local r = OffsetCalc.estimate(a, b, { range = WIDE })
+		-- the true offset lies somewhere in the conflict-free range, a few s wide
+		check('wide search ' .. trueOffset .. ' s',
+			r.found and math.abs(r.offset + trueOffset) <= 3 and OffsetCalc.confidence(r) == 'high',
+			'got ' .. tostring(r.offset) .. ' ' .. tostring(OffsetCalc.confidence(r)))
+	end
+	local a, b = {}, {}
+	local t = 0
+	for _ = 1, 400 do
+		a[#a + 1] = t
+		b[#b + 1] = t + 0.3 + 3600
+		t = t + 1 + rnd() * 3
+	end
+	local r = OffsetCalc.estimate(a, b, { range = WIDE })
+	check('wide search simultaneous not found', not r.found and r.reason == 'simultaneous')
+end
+
+-- 3c) a conflict-free range must have some width: a gap of a few ms is chance
+do
+	-- with a 4.999 s gap only offsets 9.999..10.001 s are conflict-free
+	local r = OffsetCalc.estimate({ 0, 10, 20 }, { 5, 15.002 }, { range = 10, windows = { 4.999 }, minNear = 0 })
+	check('sliver of a range ignored', not r.found, 'found ' .. tostring(r.offset))
+end
+
+-- 3c2) the offset is whole seconds and itself conflict-free, also when the
+-- camera records whole seconds only (no sub-seconds)
+do
+	local bad = 0
+	for n = 1, 30 do
+		local a, b = singleShooter(math.floor((rnd() - 0.5) * 1600), 20 + n * 5)
+		for i = 1, #a do a[i] = math.floor(a[i]) end
+		for i = 1, #b do b[i] = math.floor(b[i]) end
+		local r = OffsetCalc.estimate(a, b)
+		if r.found then
+			table.sort(a); table.sort(b)
+			if r.offset ~= math.floor(r.offset) or OffsetCalc.countNear(a, b, r.offset, r.window) > 0 then
+				bad = bad + 1
+			end
+		end
+	end
+	check('offset conflict-free in whole seconds', bad == 0, bad .. ' of 30 conflict')
+end
+
+-- 3d) time zone part of an offset
+do
+	check('time zone +1 h', OffsetCalc.timeZonePart(3600 + 73) == 3600)
+	check('time zone -2 h', OffsetCalc.timeZonePart(-7200 + 250) == -7200)
+	check('time zone +5:30 h', OffsetCalc.timeZonePart(5.5 * 3600 - 30) == 5.5 * 3600)
+	check('time zone not for 70 s', OffsetCalc.timeZonePart(70) == nil)
+	check('time zone not for 1 h 10 min', OffsetCalc.timeZonePart(4200) == nil)
+end
+
 -- 4) empty input
 do
 	local r = OffsetCalc.estimate({}, { 1, 2, 3 })

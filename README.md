@@ -38,12 +38,12 @@ Vor der ersten Korrektur:
 
 ## So funktioniert es
 
-Wenn **eine Person abwechselnd mit mehreren Kameras** fotografiert, lösen die Kameras nie im selben Augenblick aus. Capture Time Sync probiert jeden Versatz innerhalb von ±15 Minuten aus und wählt den, bei dem
+Wenn **eine Person abwechselnd mit mehreren Kameras** fotografiert, lösen die Kameras nie im selben Augenblick aus. Capture Time Sync sucht jeden Versatz innerhalb von ±14 Stunden und wählt den, bei dem
 
 1. kein Bild der einen Kamera innerhalb weniger Sekunden neben einem Bild der anderen liegt und
 2. sich die Bilder beider Kameras trotzdem eng verzahnen.
 
-Das Ergebnis stimmt meist auf etwa eine Sekunde genau.
+Das Ergebnis stimmt meist auf wenige Sekunden genau. Liegt der Versatz fast genau bei ganzen oder halben Stunden, weist das Fenster darauf hin, dass vermutlich die Zeitzone oder die Sommerzeit der Kamera falsch eingestellt ist.
 
 > **Grenze:** Fotografieren zwei Personen dieselben Momente gleichzeitig, gibt es keinen konfliktfreien Versatz. Das Zusatzmodul erkennt das und sagt es, statt zu raten.
 

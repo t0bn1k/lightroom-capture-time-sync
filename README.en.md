@@ -38,12 +38,12 @@ Before the first correction:
 
 ## How it works
 
-When **one photographer alternates between camera bodies**, the cameras never fire at the same instant. Capture Time Sync tries every offset within ±15 minutes and picks the one where
+When **one photographer alternates between camera bodies**, the cameras never fire at the same instant. Capture Time Sync searches every offset within ±14 hours and picks the one where
 
 1. no photo of one camera lands within a few seconds of a photo of the other camera, and
 2. the photos of both cameras still interleave closely.
 
-The result is usually accurate to about a second.
+The result is usually accurate to a few seconds. If the offset is almost exactly whole or half hours, the window points out that the camera's time zone or daylight saving time is probably set wrong.
 
 > **Limitation:** if two photographers shoot the same moments at the same time, there is no conflict-free offset. The plug-in detects this and says so instead of guessing.
 

@@ -4,7 +4,22 @@ All notable changes. Versions follow [semantic versioning](https://semver.org).
 
 ## [Unreleased]
 
+### Added
+- The offset is searched within ±14 hours instead of ±15 minutes, so a camera
+  set to the wrong time zone or daylight saving time is found as well. If the
+  offset is almost exactly whole or half hours, the window says so.
+
 ### Changed
+- Faster search: the conflict-free offsets are read from the time differences
+  between the photos instead of trying every offset in half-second steps.
+  A conflict-free range must be at least 0.5 s wide.
+- If no conflict-free offset is found, the best guess is still searched
+  within ±15 minutes only.
+
+### Fixed
+- The offset is rounded to whole seconds, as it is applied. It could land just
+  outside the conflict-free range, for example with cameras that record whole
+  seconds only; now it is a whole second within the range.
 - The German README is now the main page (`README.md`), the English one is `README.en.md`.
 
 ## [0.5.2] - 2026-12-03

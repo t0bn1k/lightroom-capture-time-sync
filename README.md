@@ -1,5 +1,7 @@
 # Capture Time Sync
 
+[![Release](https://img.shields.io/github/v/release/t0bn1k/lightroom-capture-time-sync)](https://github.com/t0bn1k/lightroom-capture-time-sync/releases/latest) [![Tests](https://github.com/t0bn1k/lightroom-capture-time-sync/actions/workflows/test.yml/badge.svg)](https://github.com/t0bn1k/lightroom-capture-time-sync/actions/workflows/test.yml) [![Lizenz: MIT](https://img.shields.io/github/license/t0bn1k/lightroom-capture-time-sync)](LICENSE) ![Lightroom Classic](https://img.shields.io/badge/Lightroom_Classic-Lua_5.1-31A8FF)
+
 *[English version](README.en.md)*
 
 Ein Zusatzmodul für Lightroom Classic für Shootings mit zwei oder mehr Kameras: Es findet heraus, wie weit die Kamerauhren auseinanderliegen, und korrigiert die Aufnahmezeiten, damit die Bilder aller Kameras richtig sortiert sind.

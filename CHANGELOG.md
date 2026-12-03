@@ -4,6 +4,8 @@ All notable changes. Versions follow [semantic versioning](https://semver.org).
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-03
+
 ### Added
 - The offset is searched within ±14 hours instead of ±15 minutes, so a camera
   set to the wrong time zone or daylight saving time is found as well. If the

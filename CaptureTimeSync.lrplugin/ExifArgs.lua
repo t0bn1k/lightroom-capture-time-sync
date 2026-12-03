@@ -7,7 +7,7 @@ Lightroom.
 Raw files: only the XMP sidecar is changed, never the raw file itself.
 Other files (JPEG, DNG, HEIC, TIFF ...): the date tags inside the file.
 
-Part of Capture Time Sync - https://github.com/t0bn1k/capture-time-sync
+Part of Capture Time Sync - https://github.com/t0bn1k/lightroom-capture-time-sync
 License: MIT
 ------------------------------------------------------------------------------]]
 

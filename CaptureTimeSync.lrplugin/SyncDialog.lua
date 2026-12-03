@@ -14,7 +14,7 @@ window and opens a new one with the new result.
 The Lightroom SDK cannot write capture times, so the correction goes through
 the files with ExifTool; the last correction can be undone.
 
-Part of Capture Time Sync - https://github.com/t0bn1k/capture-time-sync
+Part of Capture Time Sync - https://github.com/t0bn1k/lightroom-capture-time-sync
 License: MIT
 ------------------------------------------------------------------------------]]
 

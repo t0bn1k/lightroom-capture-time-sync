@@ -4,13 +4,13 @@ Pure helpers for the update check in the Plug-in Manager: version numbers,
 the GitHub "latest release" answer, the plug-in's own version.
 No Lightroom dependencies, so it can be tested outside Lightroom.
 
-Part of Capture Time Sync - https://github.com/t0bn1k/capture-time-sync
+Part of Capture Time Sync - https://github.com/t0bn1k/lightroom-capture-time-sync
 License: MIT
 ------------------------------------------------------------------------------]]
 
 local UpdateCheck = {}
 
-UpdateCheck.REPO = 't0bn1k/capture-time-sync'
+UpdateCheck.REPO = 't0bn1k/lightroom-capture-time-sync'
 UpdateCheck.API = 'https://api.github.com/repos/' .. UpdateCheck.REPO .. '/releases/latest'
 
 --- "v0.5.0", "0.5", "0.5.0-beta" -> { 0, 5, 0 }; nil if there is no number

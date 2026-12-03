@@ -4,6 +4,10 @@ All notable changes. Versions follow [semantic versioning](https://semver.org).
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-03
+
+First public release. The repository is now github.com/t0bn1k/lightroom-capture-time-sync.
+
 ### Changed
 - Clearer window: the verdict in large type at the top, step headings, the
   finding with a coloured status icon, camera/serial number and photos/confidence

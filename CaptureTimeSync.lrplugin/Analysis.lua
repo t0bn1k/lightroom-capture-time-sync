@@ -4,7 +4,7 @@ Reads capture times from the catalog, groups photos by camera and estimates
 each camera's clock offset relative to the reference camera.
 Must be called from within a Lightroom task.
 
-Part of Capture Time Sync - https://github.com/t0bn1k/capture-time-sync
+Part of Capture Time Sync - https://github.com/t0bn1k/lightroom-capture-time-sync
 License: MIT
 ------------------------------------------------------------------------------]]
 

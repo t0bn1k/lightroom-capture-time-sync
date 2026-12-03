@@ -8,7 +8,7 @@ no shot of the second camera lands within a small time window of a shot of the
 reference camera - while the two cameras still interleave closely (otherwise
 "shift it far away" would always be conflict-free).
 
-Part of Capture Time Sync - https://github.com/t0bn1k/capture-time-sync
+Part of Capture Time Sync - https://github.com/t0bn1k/lightroom-capture-time-sync
 License: MIT
 ------------------------------------------------------------------------------]]
 

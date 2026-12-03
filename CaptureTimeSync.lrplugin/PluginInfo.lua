@@ -8,7 +8,7 @@ Updates: the latest GitHub release is checked when the section opens.
 folder's contents (macOS; curl, ditto, rsync). A plug-in that runs from a
 git checkout is never overwritten - update that with git.
 
-Part of Capture Time Sync - https://github.com/t0bn1k/capture-time-sync
+Part of Capture Time Sync - https://github.com/t0bn1k/lightroom-capture-time-sync
 License: MIT
 ------------------------------------------------------------------------------]]
 
@@ -25,7 +25,7 @@ local UpdateCheck = require 'UpdateCheck'
 
 local bind = LrView.bind
 
-local HOME = 'https://github.com/t0bn1k/capture-time-sync'
+local HOME = 'https://github.com/t0bn1k/lightroom-capture-time-sync'
 
 local function exiftoolVersion()
 	local path = LrPathUtils.child(LrPathUtils.child(_PLUGIN.path, 'exiftool'), 'VERSION')

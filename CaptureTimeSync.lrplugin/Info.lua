@@ -1,7 +1,7 @@
 --[[----------------------------------------------------------------------------
 Capture Time Sync - Lightroom Classic plug-in
 Finds the clock offset between two or more cameras used in the same shoot.
-https://github.com/t0bn1k/capture-time-sync
+https://github.com/t0bn1k/lightroom-capture-time-sync
 License: MIT
 ------------------------------------------------------------------------------]]
 
@@ -11,7 +11,7 @@ return {
 
 	LrToolkitIdentifier = 'com.github.t0bn1k.capturetimesync',
 	LrPluginName = LOC "$$$/CaptureTimeSync/PluginName=Capture Time Sync",
-	LrPluginInfoUrl = 'https://github.com/t0bn1k/capture-time-sync',
+	LrPluginInfoUrl = 'https://github.com/t0bn1k/lightroom-capture-time-sync',
 	LrPluginInfoProvider = 'PluginInfo.lua',
 
 	-- Library > Plug-in Extras
@@ -29,5 +29,5 @@ return {
 		},
 	},
 
-	VERSION = { major = 0, minor = 4, revision = 0, build = 0 },
+	VERSION = { major = 0, minor = 5, revision = 0, build = 0 },
 }

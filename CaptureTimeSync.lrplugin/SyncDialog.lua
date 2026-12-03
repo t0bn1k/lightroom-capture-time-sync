@@ -130,6 +130,9 @@ local function analyze(catalog, state)
 		end
 		progress:done()
 	end)
+	-- give Lightroom a moment to close the progress window; otherwise it
+	-- stays visible ("Task completed") behind the result window
+	LrTasks.sleep(0.3)
 	return res
 end
 

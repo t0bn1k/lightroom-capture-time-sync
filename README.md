@@ -19,6 +19,8 @@ Finding the offset works with any Lightroom Classic. **Correcting needs macOS** 
 
 **Updates:** the plug-in's section in the Plug-in Manager shows whether a new version is out. On macOS, **Install Update** installs it with one click; restart Lightroom afterwards.
 
+![The plug-in's section in the Plug-in Manager: up to date, buttons Check Again, What's New, Install Update](docs/images/plugin-manager.png)
+
 ## Usage
 
 1. **Library > Plug-in Extras > Sync Camera Clocks...**

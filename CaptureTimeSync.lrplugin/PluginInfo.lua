@@ -136,9 +136,13 @@ local function updateSection(f, props)
 	end
 	local rows = {
 		title = LOC '$$$/CaptureTimeSync/UpdTitle=Updates',
+		-- bind explicitly: without it the status text stayed empty
+		bind_to_object = props,
+		spacing = f:control_spacing(),
+		-- status on its own line, buttons below: one row was too wide
+		f:static_text { title = bind 'CTS_status', width_in_chars = 60 },
 		f:row {
 			spacing = f:control_spacing(),
-			f:static_text { title = bind 'CTS_status', fill_horizontal = 1, width_in_chars = 50 },
 			f:push_button {
 				title = LOC '$$$/CaptureTimeSync/UpdCheck=Check Again',
 				action = function() checkForUpdate(props) end,

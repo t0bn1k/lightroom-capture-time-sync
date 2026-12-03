@@ -443,7 +443,7 @@ local function autoView(f, catalog, toFix, ref)
 		LOC '$$$/CaptureTimeSync/Effect3=• Afterwards the window offers to undo the correction.',
 	}
 	for _, text in ipairs(effects) do
-		rows[#rows + 1] = para(f, text, { font = '<system/small>', chars = 130 })
+		rows[#rows + 1] = para(f, text, { font = '<system/small>', chars = 180 })
 	end
 	return f:column(rows), missing < total
 end

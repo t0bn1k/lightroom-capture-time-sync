@@ -18,7 +18,6 @@ return {
 		{
 			title = LOC "$$$/CaptureTimeSync/MenuTitle=Sync Camera Clocks...",
 			file = 'SyncDialog.lua',
-			enabledWhen = 'photosSelected',
 		},
 	},
 	-- File > Plug-in Extras
@@ -26,9 +25,8 @@ return {
 		{
 			title = LOC "$$$/CaptureTimeSync/MenuTitle=Sync Camera Clocks...",
 			file = 'SyncDialog.lua',
-			enabledWhen = 'photosSelected',
 		},
 	},
 
-	VERSION = { major = 0, minor = 1, revision = 0, build = 0 },
+	VERSION = { major = 0, minor = 2, revision = 0, build = 0 },
 }

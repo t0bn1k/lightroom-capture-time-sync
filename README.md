@@ -33,10 +33,15 @@ Requires Lightroom Classic (SDK 6 or later).
 
 ## Usage
 
-1. In the Library, select **all photos of the shoot** (all cameras), e.g. the whole folder.
-2. **Library > Plug-in Extras > Sync Camera Clocks...**
+1. **Library > Plug-in Extras > Sync Camera Clocks...** - with or without a selection.
+2. In the window, choose which photos to analyse:
+   - **Selected photos** (default if at least two photos are selected),
+   - **Current source** - the folder or collection you are looking at,
+   - **Choose Folder...** - any folder of the catalog.
+
+   The result updates right in the window; change the source or click **Recalculate** at any time.
 3. Read the offset and the instructions, check the thumbnail pairs.
-4. Click **Select Photos** - all photos of the camera to correct are selected, with the example photo as the active photo.
+4. Click **Select Photos** - all photos of the camera to correct are selected, with the example photo as the active photo. (The button is disabled when all cameras are already in sync.)
 5. **Metadata > Edit Capture Time > Adjust to a specified date and time**, enter the target time shown by the plug-in, **Change All**.
 
 Tip: if you already experimented with capture times, use **Metadata > Revert Capture Time to Original** first. Edits of the capture time add up.
@@ -53,7 +58,8 @@ To add a language, copy `TranslatedStrings_de.txt` to `TranslatedStrings_<code>.
 ```
 CaptureTimeSync.lrplugin/
   Info.lua                  plug-in manifest
-  SyncDialog.lua            menu command, grouping, dialog
+  SyncDialog.lua            the window (manual mode)
+  Analysis.lua              reads capture times, groups photos by camera
   OffsetCalc.lua            the algorithm (pure Lua, no Lightroom dependencies)
   TranslatedStrings_de.txt  German UI strings
 test/
